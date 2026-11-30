@@ -488,6 +488,7 @@
     if (error) throw error;
     return data;
   }
+  let lastKokoroDone = null;
   async function renderMachine() {
     const box = document.getElementById('lfKokoroBox');
     if (!box) return;
@@ -496,6 +497,12 @@
     const label = box.querySelector('output');
     try {
       const s = await machine('status'), n = s.counts || {};
+      const completed = n.done || 0;
+      if (lastKokoroDone !== null && completed !== lastKokoroDone) {
+        void window.LFEnglishHQAudio?.refresh?.();
+        void window.LFChineseHQAudio?.refresh?.();
+      }
+      lastKokoroDone = completed;
       label.textContent = 'Máy ' + (s.online ? 'Online' : 'Offline') + (s.paused ? ' · Tạm dừng' : '') +
         ' · Chờ ' + (n.pending || 0) + ' · Đang tạo ' + (n.running || 0) +
         ' · Thành công ' + (n.done || 0) + ' · Đã có ' + (n.skipped || 0) + ' · Lỗi ' + (n.error || 0);

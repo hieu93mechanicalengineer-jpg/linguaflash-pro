@@ -40,7 +40,7 @@ Deno.serve(async (req: Request) => {
     .select("role").eq("user_id", user.id).maybeSingle();
   if (adminError || !admin) return response({ error: "Administrator required" }, 403);
 
-  let body: { language?: string; items?: AudioRequest[] };
+  let body: { language?: string; items?: AudioRequest[]; repair_hometown?: boolean };
   try { body = await req.json(); }
   catch { return response({ error: "Invalid JSON" }, 400); }
   const lang = body.language;
@@ -64,32 +64,59 @@ Deno.serve(async (req: Request) => {
       continue;
     }
 
+    let hold: string | null = null;
     try {
+      const reserved = await client.rpc("lf_manual_audio_hold",{item_key:id});
+      if (reserved.error) throw reserved.error;
+      hold = reserved.data;
+      if (!hold) throw Error("Another audio job already owns this item");
       const { data: exact, error: exactError } = await client.from(table)
         .select("audio_key,storage_path,source_text,provider,model,voice_id,duration_seconds")
         .eq("audio_key", id).maybeSingle();
       if (exactError) throw exactError;
       const exactMatch = exact && norm(exact.source_text) === text ? exact as Existing : null;
+      if (exact && !exactMatch && norm(exact.source_text).toLowerCase().replace(/’/g,"\u0027") !== text.toLowerCase().replace(/’/g,"\u0027")) throw Error("Audio key collision");
+      const repairHometown = body.repair_hometown === true && lang === "en" &&
+        id === "en_kvmekm" && type === "vocab" && text === "hometown" &&
+        lesson === "51talk english - level 2 · unit 4 · lesson 2 · my uncle lives on a farm";
+      if (body.repair_hometown && (!repairHometown || !exactMatch)) {
+        results.push({ ok: false, audio_key: id, error: "Repair request not allowlisted" });
+        continue;
+      }
 
       // A previously completed request is idempotent. A WAV is playable but
       // requires a separate offline FFmpeg migration; never regenerate it or
       // transcode in the CPU-limited Edge Function.
-      if (exactMatch?.storage_path?.toLowerCase().endsWith(".mp3")) {
+      if (!repairHometown && exactMatch?.storage_path?.toLowerCase().endsWith(".mp3")) {
         results.push({ ok: true, skipped: true, audio_key: id, path: exactMatch.storage_path, format: "mp3" });
         continue;
       }
-      if (exactMatch?.storage_path?.toLowerCase().endsWith(".wav")) {
-        results.push({ ok: true, skipped: true, conversion_pending: true, audio_key: id,
-          path: exactMatch.storage_path, format: "wav" });
-        continue;
+      if (!repairHometown && exactMatch?.storage_path?.toLowerCase().endsWith(".wav")) {
+        // Only mark an existing WAV as pending offline conversion.
+        // If the file has already been removed, regenerate MP3 using the saved text/voice.
+        const { data: storedWav, error: wavInfoError } = await client.storage.from(bucket).info(exactMatch.storage_path);
+        if (wavInfoError && !/not found|404/i.test(wavInfoError.message || "")) throw wavInfoError;
+        if (storedWav) {
+          results.push({ ok: true, skipped: true, conversion_pending: true, audio_key: id,
+            path: exactMatch.storage_path, format: "wav" });
+          continue;
+        }
       }
 
       const { data: matches, error: findError } = await client.from(table)
         .select("audio_key,storage_path,source_text,provider,model,voice_id,duration_seconds")
         .eq("source_text", text).eq("locale", locale).limit(20);
       if (findError) throw findError;
-      const reuse = ((matches || []) as Existing[]).find(r => r.storage_path?.toLowerCase().endsWith(".mp3")) ||
-        ((matches || []) as Existing[]).find(r => r.storage_path?.toLowerCase().endsWith(".wav"));
+      // Never reuse stale manifest paths. MP3 first, then existing WAV.
+      const candidates = ((matches || []) as Existing[]).filter(r =>
+        r.storage_path && /\.(mp3|wav)$/i.test(r.storage_path))
+        .sort((a, b) => Number(a.storage_path.toLowerCase().endsWith(".wav")) -
+          Number(b.storage_path.toLowerCase().endsWith(".wav")));
+      let reuse: Existing | undefined;
+      for (const candidate of candidates) {
+        const { data: found } = await client.storage.from(bucket).info(candidate.storage_path);
+        if (found) { reuse = candidate; break; }
+      }
 
       const save = async (path: string, source?: Existing | null, duration?: number | null) => {
         const { error } = await client.from(table).upsert({
@@ -102,7 +129,7 @@ Deno.serve(async (req: Request) => {
         if (error) throw error;
       };
 
-      if (reuse?.storage_path) {
+      if (!repairHometown && reuse?.storage_path) {
         await save(reuse.storage_path, reuse);
         const pending = reuse.storage_path.toLowerCase().endsWith(".wav");
         results.push({ ok: true, skipped: true, conversion_pending: pending, reused: true,
@@ -110,7 +137,11 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      const path = safe(lesson) + "/" + safe(type) + "/" + safe(id) + ".mp3";
+      // Versioned path prevents iOS from replaying the cached first MP3.
+      // Limited to the one reported problematic word, without touching other audio.
+      const path = repairHometown
+        ? "51talk-english---level-2-unit-4-lesson-2-my-uncle-lives-on-a-farm/vocab/en_kvmekm-repair-20261112.mp3"
+        : safe(lesson) + "/" + safe(type) + "/" + safe(id) + ".mp3";
       // Recover after upload-success / manifest-failure without regenerating.
       const { data: stored } = await client.storage.from(bucket).info(path);
       if (stored) {
@@ -147,6 +178,8 @@ Deno.serve(async (req: Request) => {
         bitrate_kbps: 64, channels: 1, sample_rate_hz: 24000 });
     } catch (e) {
       results.push({ ok: false, audio_key: id, error: String((e as Error)?.message || e) });
+    } finally {
+      if (hold) await client.rpc("lf_manual_audio_hold",{item_key:id,release_ticket:hold});
     }
   }
 

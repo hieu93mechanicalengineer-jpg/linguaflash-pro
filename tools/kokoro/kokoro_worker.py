@@ -17,7 +17,8 @@ import soundfile as sf
 from kokoro import KPipeline
 
 ROOT = Path(__file__).resolve().parent
-BASE = json.loads((ROOT / 'kokoro.config.json').read_text(encoding='utf-8-sig'))['url']
+CONFIG = json.loads((ROOT / 'kokoro.config.json').read_text(encoding='utf-8-sig'))
+BASE = CONFIG['url']
 TOKEN = os.environ.pop('LF_KOKORO_TOKEN')
 CACHE = ROOT / '.kokoro_pending'
 MODELS = {'en': ('a', 'hexgrad/Kokoro-82M', 'af_heart'),
@@ -98,7 +99,7 @@ def process(job):
                 url = ready['uploadUrl']
                 if urlsplit(url).netloc != urlsplit(BASE).netloc or urlsplit(url).scheme != 'https':
                     raise ValueError('Unexpected Storage URL')
-                req = Request(url, path.read_bytes(), {'Content-Type':'audio/mpeg'}, method='PUT')
+                req = Request(url, path.read_bytes(), {'Content-Type':'audio/mpeg', 'apikey':CONFIG['publishableKey']}, method='PUT')
                 try:
                     with urlopen(req, timeout=90):
                         pass
