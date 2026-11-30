@@ -445,7 +445,7 @@
         }
         group.total++;
         group.typeTotals[item.content_type] = (group.typeTotals[item.content_type] || 0) + 1;
-        if (!stored.has(normalizer(item.text)) || !String(stored.get(normalizer(item.text))).toLowerCase().endsWith('.mp3')) group.itemsMissing.push(item);
+        if (!stored.has(normalizer(item.text)) || (!useKokoro() && !String(stored.get(normalizer(item.text))).toLowerCase().endsWith('.mp3'))) group.itemsMissing.push(item);
       });
       groups.push(...byLesson.values());
     }
@@ -482,6 +482,27 @@
     }
   }
 
+  const useKokoro = () => document.getElementById('lfAudioProvider')?.value !== 'heygen';
+  async function machine(op, items = []) {
+    const {data,error} = await client.rpc('lf_kokoro_admin', {op,items});
+    if (error) throw error;
+    return data;
+  }
+  async function renderMachine() {
+    const box = document.getElementById('lfKokoroBox');
+    if (!box) return;
+    box.hidden = !useKokoro() || !isAdmin;
+    if (box.hidden || document.hidden || !document.getElementById(PANEL_ID)?.classList.contains('on')) return;
+    const label = box.querySelector('output');
+    try {
+      const s = await machine('status'), n = s.counts || {};
+      label.textContent = 'Máy ' + (s.online ? 'Online' : 'Offline') + (s.paused ? ' · Tạm dừng' : '') +
+        ' · Chờ ' + (n.pending || 0) + ' · Đang tạo ' + (n.running || 0) +
+        ' · Thành công ' + (n.done || 0) + ' · Đã có ' + (n.skipped || 0) + ' · Lỗi ' + (n.error || 0);
+      box.querySelector('pre').textContent = (s.errors || []).map(e => [e.lesson,e.k,e.message].join(' · ')).join('\n');
+    } catch (err) { label.textContent = 'Lỗi hàng đợi: ' + err.message; }
+  }
+
   async function generateSelected() {
     if (running || !latestScan || !isAdmin || !session?.access_token) return;
     const groups = selectedMissingGroups();
@@ -491,6 +512,18 @@
       return;
     }
     const headline = groups.length === 1 ? languageLabel(groups[0].lang) + ' — ' + groups[0].title : groups.length + ' bài/nhóm';
+    if (useKokoro()) {
+      if (!window.confirm('Đưa ' + total + ' mục vào hàng đợi Kokoro cho ' + headline + '?')) return;
+      running = true; setBusy(true);
+      try {
+        const items = groups.flatMap(g => g.itemsMissing.map(item => ({...item, lang:g.lang})));
+        const count = await machine('enqueue',items);
+        setStatus('Đã thêm ' + count + ' nhiệm vụ. Đã có hoặc đã xếp hàng: ' + (total-count), 'ok');
+        await renderMachine();
+      } catch (err) { setStatus(err.message,'error'); }
+      finally { running = false; setBusy(false); }
+      return;
+    }
     const confirmed = window.confirm('Sẽ xử lý tối đa ' + total + ' mục MP3 mono 64 kbps cho ' + headline + '.\nMP3 đã có sẽ được bỏ qua. Nếu WAV vẫn còn trong kho, giữ nguyên và báo chờ chuyển đổi. Nếu WAV đã bị xóa, tạo lại trực tiếp MP3 64 kbps bằng giọng HeyGen đã thiết lập cho ngôn ngữ này.\n\nBắt đầu?');
     if (!confirmed) { setStatus('Đã hủy tạo âm thanh. Chưa có file mới.'); return; }
     running = true;
@@ -781,6 +814,7 @@
       panel.innerHTML =
         '<div class="lf-audio-bulk-title">🔍 Kiểm tra trước · chỉ tạo sau khi xác nhận</div>' +
         '<div class="lf-audio-controls">' +
+        '<div><label for="lfAudioProvider">Nguồn âm thanh</label><select id="lfAudioProvider"><option value="kokoro">Kokoro · máy Windows</option><option value="heygen">HeyGen · thủ công</option></select></div>' +
         '<div><label for="lfAudioLanguage">1. Chọn ngôn ngữ</label>' +
         '<select id="lfAudioLanguage"><option value="en">🇬🇧 Tiếng Anh (toàn bộ bài có trong thư viện)</option>' +
         '<option value="zh">🇨🇳 Tiếng Trung (từ vựng, câu mẫu, hội thoại)</option>' +
@@ -794,12 +828,28 @@
         '<select id="lfAudioLesson" disabled><option value="all">Tất cả bài trong nhóm đã lọc</option></select></div>' +
         '<div id="lfAudioLessonList" class="lf-audio-lesson-list" aria-label="Tình trạng âm thanh theo bài"></div>' +
         '<button id="lfAudioGenerate" class="lf-audio-generate" type="button" disabled>🎙️ 2. Kiểm tra trước khi tạo</button>' +
-        '<p class="lf-audio-note">Bước 1 chỉ kiểm tra, không tốn lượt HeyGen. Bước 2 xử lý tối đa 80 mục/lần, MP3 mono 64 kbps trực tiếp từ HeyGen. WAV đã có chỉ đánh dấu chờ chuyển đổi ngoài Supabase, không tạo lại giọng. Muốn tiếp tục hãy kiểm tra lại. Loại trừ toàn bộ TRILINGUAL DICTIONARY. File WAV cũ giữ nguyên để đối chiếu. Chỉ admin được tạo âm thanh, người dùng chỉ nghe.</p>' +
+        '<div id="lfKokoroBox" hidden><output aria-live="polite"></output><div class="lf-audio-controls"><button type="button" data-machine="pause">Tạm dừng</button><button type="button" data-machine="resume">Tiếp tục / thử lại lỗi</button><button type="button" data-machine="pair">Ghép máy Windows</button></div><pre style="white-space:pre-wrap"></pre></div>' +
+        '<p class="lf-audio-note">Mỗi lần xác nhận tối đa 80 mục. Tạm dừng sau mục đang tạo. Bỏ qua từ điển ba ngôn ngữ.</p>' +
         '<div id="lfAudioProgress" hidden><progress id="lfAudioProgressBar" value="0" max="1"></progress>' +
         '<div id="lfAudioProgressText" aria-live="polite"></div></div>' +
         '<div id="' + STATUS_ID + '" role="status" aria-live="polite">Sẵn sàng. Chọn ngôn ngữ rồi bấm "Kiểm tra".</div>' +
         '<div class="lf-audio-bulk-title" style="margin-top:15px">📋 Nhật ký lần cập nhật gần nhất</div>' +
         '<div id="lfAudioRunReport"></div>';
+      panel.querySelector('#lfAudioProvider').addEventListener('change', () => {
+        latestScan = null; renderScanReport(); void renderMachine();
+        setStatus('Bấm Kiểm tra để quét theo nguồn đã chọn.');
+      });
+      panel.querySelectorAll('[data-machine]').forEach(button => button.addEventListener('click', async () => {
+        if (!isAdmin) return;
+        try {
+          const op = button.dataset.machine;
+          if (op === 'pair' && !confirm('Cấp mã máy mới? Mã ghép máy trước đó sẽ hết hiệu lực.')) return;
+          const value = await machine(op);
+          if (op === 'pair') window.prompt('Sao chép mã vào START_KOKORO.bat trên máy Windows.',value);
+          await renderMachine();
+        } catch (err) { setStatus(err.message,'error'); }
+      }));
+      setInterval(renderMachine,15000);
       panel.querySelector('#lfAudioLanguage').addEventListener('change', () => {
         latestScan = null;
         renderScanReport();
@@ -855,6 +905,7 @@
       } else {
         if (!latestScan && !running) setStatus('Sẵn sàng. Bấm "1. Kiểm tra" để đối chiếu kho âm thanh; xem Nhật ký bên dưới để biết kết quả lần tạo gần nhất.');
       }
+      void renderMachine();
       panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
@@ -872,6 +923,7 @@
         client.auth.onAuthStateChange((_event, nextSession) => {
           session = nextSession || null;
           isAdmin = false;
+          void renderMachine();
           setTimeout(() => { void initAuth(); }, 60);
         });
       }
@@ -885,6 +937,7 @@
         .maybeSingle();
       isAdmin = !error && !!admin;
       ensurePanel();
+      void renderMachine();
       ensureChineseWavCleanupButton();
       ensureEnglishWavCleanupButton();
       return isAdmin;

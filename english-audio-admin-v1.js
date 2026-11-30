@@ -18,7 +18,6 @@
   let session = null;
   let isAdmin = false;
   let generating = false;
-  const pendingOnDemand = new Map();
   let hometownRepairTask = null;
 
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -205,37 +204,8 @@
     return 'admin-on-demand';
   }
 
-  async function ensureAudio(text, contentType = 'lesson') {
-    const clean = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!isAdmin || !session?.access_token || !clean) return false;
-    const scope = [document.getElementById('studyCategoryFilter')?.value,document.getElementById('studyTopicFilter')?.value].join(' ');
-    if (/dictionary|trilingual|từ điển|词典/i.test(scope) || !document.getElementById('tab-library')?.classList.contains('hidden')) return false;
-    if (window.LFEnglishHQAudio?.has?.(clean)) return true;
-
-    const key = `en_${hashText(clean)}`;
-    if (pendingOnDemand.has(key)) return pendingOnDemand.get(key);
-
-    const job = (async () => {
-      try {
-        const result = await callGenerator([{
-          audio_key: key,
-          lesson_id: currentLessonId(),
-          content_type: contentType,
-          text: clean
-        }]);
-        const ok = Number(result.generated || 0) > 0 || (result.results || []).some(row => row?.ok);
-        if (ok) await window.LFEnglishHQAudio?.refresh?.();
-        return ok && !!window.LFEnglishHQAudio?.has?.(clean);
-      } catch (error) {
-        console.warn('[English Audio Admin on-demand]', error);
-        return false;
-      } finally {
-        pendingOnDemand.delete(key);
-      }
-    })();
-
-    pendingOnDemand.set(key, job);
-    return job;
+  async function ensureAudio(text) {
+    return !!window.LFEnglishHQAudio?.has?.(text);
   }
 
   function ensureAdminControl() {
