@@ -1,4 +1,4 @@
-const CACHE_NAME = 'linguaflash-v145-kokoro';
+const CACHE_NAME = 'linguaflash-v146-kokoro-pair';
 
 // Common startup shell. app.js is now the source of truth for English mobile UI
 // and HQ audio; the service worker only adds generic study helpers and caches them.
@@ -11,7 +11,7 @@ const CORE_ASSETS = [
   './chinese-hq-audio-v1.js?v=134',
   './english-audio-admin-v1.js?v=141',
   './chinese-audio-admin-v1.js',
-  './audio-hq-bulk-admin-v1.js',
+  './audio-hq-bulk-admin-v1.js?v=146',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',

@@ -835,7 +835,8 @@
         '<select id="lfAudioLesson" disabled><option value="all">Tất cả bài trong nhóm đã lọc</option></select></div>' +
         '<div id="lfAudioLessonList" class="lf-audio-lesson-list" aria-label="Tình trạng âm thanh theo bài"></div>' +
         '<button id="lfAudioGenerate" class="lf-audio-generate" type="button" disabled>🎙️ 2. Kiểm tra trước khi tạo</button>' +
-        '<div id="lfKokoroBox" hidden><output aria-live="polite"></output><div class="lf-audio-controls"><button type="button" data-machine="pause">Tạm dừng</button><button type="button" data-machine="resume">Tiếp tục / thử lại lỗi</button><button type="button" data-machine="pair">Ghép máy Windows</button></div><pre style="white-space:pre-wrap"></pre></div>' +
+        '<div id="lfKokoroBox" hidden><output aria-live="polite"></output><div class="lf-audio-controls"><button type="button" data-machine="pause">Tạm dừng</button><button type="button" data-machine="resume">Tiếp tục / thử lại lỗi</button><button type="button" data-machine="status">Kiểm tra kết nối</button></div>' +
+        '<details id="lfKokoroPair"><summary>Ghép máy Windows</summary><p>Tạo mã mới sẽ thay mã trước đó. Dán mã vào cửa sổ worker trên Windows.</p><button type="button" data-machine="pair">Tạo mã mới</button> <label>Machine Token <input readonly type="password" autocomplete="off" spellcheck="false" id="lfKokoroToken"></label> <button type="button" id="lfKokoroReveal" disabled>Hiện mã</button> <button type="button" id="lfKokoroCopy" disabled>Sao chép mã</button><p id="lfKokoroPairMessage" role="status" aria-live="polite"></p></details><pre style="white-space:pre-wrap"></pre></div>' +
         '<p class="lf-audio-note">Mỗi lần xác nhận tối đa 80 mục. Tạm dừng sau mục đang tạo. Bỏ qua từ điển ba ngôn ngữ.</p>' +
         '<div id="lfAudioProgress" hidden><progress id="lfAudioProgressBar" value="0" max="1"></progress>' +
         '<div id="lfAudioProgressText" aria-live="polite"></div></div>' +
@@ -846,15 +847,46 @@
         latestScan = null; renderScanReport(); void renderMachine();
         setStatus('Bấm Kiểm tra để quét theo nguồn đã chọn.');
       });
-      panel.querySelectorAll('[data-machine]').forEach(button => button.addEventListener('click', async () => {
-        if (!isAdmin) return;
+      const token = panel.querySelector('#lfKokoroToken');
+      const reveal = panel.querySelector('#lfKokoroReveal');
+      const copy = panel.querySelector('#lfKokoroCopy');
+      const message = panel.querySelector('#lfKokoroPairMessage');
+      reveal.addEventListener('click', () => {
+        token.type = token.type === 'password' ? 'text' : 'password';
+        reveal.textContent = token.type === 'password' ? 'Hiện mã' : 'Ẩn mã';
+      });
+      copy.addEventListener('click', async () => {
         try {
-          const op = button.dataset.machine;
-          if (op === 'pair' && !confirm('Cấp mã máy mới? Mã ghép máy trước đó sẽ hết hiệu lực.')) return;
-          const value = await machine(op);
-          if (op === 'pair') window.prompt('Sao chép mã vào START_KOKORO.bat trên máy Windows.',value);
+          await navigator.clipboard.writeText(token.value);
+          message.textContent = 'Đã sao chép mã.';
+        } catch {
+          token.type = 'text'; reveal.textContent = 'Ẩn mã'; token.focus(); token.select();
+          message.textContent = 'Đã chọn mã. Nhấn Ctrl+C hoặc chọn Sao chép trên điện thoại.';
+        }
+      });
+      panel.querySelectorAll('[data-machine]').forEach(button => button.addEventListener('click', async () => {
+        if (!isAdmin || button.disabled) return;
+        const op = button.dataset.machine;
+        const owner = session?.user?.id;
+        button.disabled = true;
+        try {
+          if (op === 'pair') {
+            message.textContent = 'Đang yêu cầu Supabase cấp mã…';
+            const value = await machine('pair');
+            if (!owner || owner !== session?.user?.id) return;
+            if (typeof value !== 'string' || !/^[0-9a-f]{64}$/.test(value)) throw Error('RPC trả về mã không hợp lệ.');
+            token.type = 'password'; token.value = value; reveal.textContent = 'Hiện mã';
+            reveal.disabled = copy.disabled = false;
+            message.textContent = 'Đã cấp mã. Bấm Sao chép mã rồi dán vào worker trên Windows.';
+          } else if (op !== 'status') {
+            await machine(op);
+          }
           await renderMachine();
-        } catch (err) { setStatus(err.message,'error'); }
+        } catch (err) {
+          const reason = [err.code, err.message, err.details, err.hint].filter(Boolean).join(' · ');
+          if (op === 'pair') message.textContent = 'Không cấp được Machine Token: ' + reason;
+          else setStatus(reason,'error');
+        } finally { button.disabled = false; }
       }));
       setInterval(renderMachine,15000);
       panel.querySelector('#lfAudioLanguage').addEventListener('change', () => {
@@ -928,6 +960,15 @@
       if (!authSubscribed) {
         authSubscribed = true;
         client.auth.onAuthStateChange((_event, nextSession) => {
+          if (session?.user?.id !== nextSession?.user?.id) {
+            const field = document.getElementById('lfKokoroToken');
+            if (field) {
+              field.value = ''; field.type = 'password';
+              document.getElementById('lfKokoroPairMessage').textContent = '';
+              document.getElementById('lfKokoroCopy').disabled = true;
+              document.getElementById('lfKokoroReveal').disabled = true;
+            }
+          }
           session = nextSession || null;
           isAdmin = false;
           void renderMachine();
