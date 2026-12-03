@@ -241,7 +241,7 @@
         Authorization: `Bearer ${session?.access_token || ''}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ language: lang, items: safeItems.map(item => ({ audio_key:item.audio_key, lesson_id:item.lesson_id, content_type:item.content_type, text:item.text })) })
+      body: JSON.stringify({ provider: audioProvider(), language: lang, items: safeItems.map(item => ({ audio_key:item.audio_key, lesson_id:item.lesson_id, content_type:item.content_type, text:item.text })) })
     });
     const raw = await response.text();
     let payload = null;
@@ -256,7 +256,7 @@
   }
 
   function setBusy(busy) {
-    ['lfAudioLanguage', 'lfAudioScan', 'lfAudioCategory', 'lfAudioContentType', 'lfAudioLesson', 'lfAudioGenerate'].forEach(id => {
+    ['lfAudioProvider', 'lfAudioLanguage', 'lfAudioScan', 'lfAudioCategory', 'lfAudioContentType', 'lfAudioLesson', 'lfAudioGenerate'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.disabled = !!busy;
     });
@@ -482,7 +482,8 @@
     }
   }
 
-  const useKokoro = () => document.getElementById('lfAudioProvider')?.value !== 'heygen';
+  const audioProvider = () => document.getElementById('lfAudioProvider')?.value || 'kokoro';
+  const useKokoro = () => audioProvider() === 'kokoro';
   async function machine(op, items = []) {
     const {data,error} = await client.rpc('lf_kokoro_admin', {op,items});
     if (error) throw error;
@@ -531,7 +532,7 @@
       finally { running = false; setBusy(false); }
       return;
     }
-    const confirmed = window.confirm('Sẽ xử lý tối đa ' + total + ' mục MP3 mono 64 kbps cho ' + headline + '.\nMP3 đã có sẽ được bỏ qua. Nếu WAV vẫn còn trong kho, giữ nguyên và báo chờ chuyển đổi. Nếu WAV đã bị xóa, tạo lại trực tiếp MP3 64 kbps bằng giọng HeyGen đã thiết lập cho ngôn ngữ này.\n\nBắt đầu?');
+    const confirmed = window.confirm('Sẽ xử lý tối đa ' + total + ' mục MP3 mono 64 kbps cho ' + headline + '.\nMP3 đã có sẽ được bỏ qua. Nếu WAV vẫn còn trong kho, giữ nguyên và báo chờ chuyển đổi. Nếu WAV đã bị xóa, tạo lại trực tiếp MP3 64 kbps bằng nguồn đã chọn (' + (audioProvider() === 'fish' ? 'Fish Audio' : 'HeyGen') + ').\n\nBắt đầu?');
     if (!confirmed) { setStatus('Đã hủy tạo âm thanh. Chưa có file mới.'); return; }
     running = true;
     setBusy(true);
@@ -560,6 +561,7 @@
             payload = await callGenerator(group.lang, batch);
           } catch (error) {
             row.error = String(error?.message || error);
+            row.failed += batch.length; outcome.failed += batch.length;
             throw new Error(group.title + ': ' + row.error);
           }
           const generated = Number(payload.generated || 0);
@@ -821,7 +823,7 @@
       panel.innerHTML =
         '<div class="lf-audio-bulk-title">🔍 Kiểm tra trước · chỉ tạo sau khi xác nhận</div>' +
         '<div class="lf-audio-controls">' +
-        '<div><label for="lfAudioProvider">Nguồn âm thanh</label><select id="lfAudioProvider"><option value="kokoro">Kokoro · máy Windows</option><option value="heygen">HeyGen · thủ công</option></select></div>' +
+        '<div><label for="lfAudioProvider">Nguồn âm thanh</label><select id="lfAudioProvider"><option value="kokoro">Kokoro · máy Windows</option><option value="fish">Fish Audio · S2.1 Pro Free</option><option value="heygen">HeyGen · thủ công</option></select></div>' +
         '<div><label for="lfAudioLanguage">1. Chọn ngôn ngữ</label>' +
         '<select id="lfAudioLanguage"><option value="en">🇬🇧 Tiếng Anh (toàn bộ bài có trong thư viện)</option>' +
         '<option value="zh">🇨🇳 Tiếng Trung (từ vựng, câu mẫu, hội thoại)</option>' +
