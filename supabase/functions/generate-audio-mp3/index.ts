@@ -40,9 +40,12 @@ Deno.serve(async (req: Request) => {
     .select("role").eq("user_id", user.id).maybeSingle();
   if (adminError || !admin) return response({ error: "Administrator required" }, 403);
 
-  let body: { language?: string; items?: AudioRequest[]; repair_hometown?: boolean };
+  let body: { provider?: string; language?: string; items?: AudioRequest[]; repair_hometown?: boolean };
   try { body = await req.json(); }
   catch { return response({ error: "Invalid JSON" }, 400); }
+  const provider = body.provider ?? "heygen";
+  if (provider !== "fish" && provider !== "heygen") return response({ error: "Unknown audio provider" }, 400);
+  const fish = provider === "fish";
   const lang = body.language;
   if (lang !== "en" && lang !== "zh") return response({ error: "language must be en or zh" }, 400);
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 4)
@@ -50,10 +53,10 @@ Deno.serve(async (req: Request) => {
 
   const table = lang === "en" ? "english_audio_manifest" : "chinese_audio_manifest";
   const bucket = lang === "en" ? "english-audio" : "chinese-audio";
-  const voice = lang === "en" ? "83548de556df48ba8c09c42a57c51d85"
+  const voice = fish ? null : lang === "en" ? "83548de556df48ba8c09c42a57c51d85"
     : "6c364011f30747c9a0a89eec3787cadc";
   const locale = lang === "en" ? "en-US" : "zh-CN";
-  const model = "heygen-voice-1-turbo-free";
+  const model = fish ? "s2.1-pro-free" : "heygen-voice-1-turbo-free";
   const results: Record<string, unknown>[] = [];
 
   for (const item of body.items) {
@@ -121,7 +124,7 @@ Deno.serve(async (req: Request) => {
       const save = async (path: string, source?: Existing | null, duration?: number | null) => {
         const { error } = await client.from(table).upsert({
           audio_key: id, lesson_id: lesson, content_type: type, source_text: text, locale,
-          generated_speed: 1, provider: source?.provider || "heygen",
+          generated_speed: 1, provider: source?.provider || provider,
           model: source?.model || model, voice_id: source?.voice_id || voice,
           storage_path: path, duration_seconds: source?.duration_seconds ?? duration ?? null,
           updated_at: new Date().toISOString(),
@@ -150,10 +153,16 @@ Deno.serve(async (req: Request) => {
         continue;
       }
 
-      if (!heygenKey) throw Error("HEYGEN_API_KEY is not configured");
-      const tts = await fetch("https://api.heygen.com/v3/models/audio/tts/stream", {
+      const fishKey = fish ? Deno.env.get("FISH_API_KEY")?.trim() : undefined;
+      if (fish && !fishKey) throw Error("FISH_API_KEY is not configured");
+      if (!fish && !heygenKey) throw Error("HEYGEN_API_KEY is not configured");
+      const tts = fish ? await fetch("https://api.fish.audio/v1/tts", {
+        method: "POST", redirect: "error",
+        headers: { Authorization: "Bearer " + fishKey, model, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, format: "mp3", mp3_bitrate: 64, sample_rate: 24000 })
+      }) : await fetch("https://api.heygen.com/v3/models/audio/tts/stream", {
         method: "POST",
-        headers: { "X-Api-Key": heygenKey, "Content-Type": "application/json", "Accept": "audio/mpeg" },
+        headers: { "X-Api-Key": heygenKey!, "Content-Type": "application/json", "Accept": "audio/mpeg" },
         body: JSON.stringify({
           model, voice_id: voice, text, language: lang,
           output_format: { encoding: "mp3", sample_rate_hertz: 24000,
@@ -162,13 +171,13 @@ Deno.serve(async (req: Request) => {
       });
       if (!tts.ok) {
         const message = (await tts.text()).slice(0, 500);
-        const error = new Error("HeyGen HTTP " + tts.status + ": " + message);
+        const error = new Error((fish ? "Fish Audio HTTP " : "HeyGen HTTP ") + tts.status + ": " + message);
         results.push({ ok: false, audio_key: id, error: error.message,
           status: tts.status, retry_after: tts.headers.get("Retry-After") });
         continue;
       }
       const bytes = new Uint8Array(await tts.arrayBuffer());
-      if (!isMp3(bytes)) throw Error("HeyGen did not return valid MP3 bytes; no file saved");
+      if (!isMp3(bytes)) throw Error(provider + " did not return valid MP3 bytes; no file saved");
       const { error: uploadError } = await client.storage.from(bucket).upload(path, bytes, {
         contentType: "audio/mpeg", upsert: false, cacheControl: "31536000",
       });
