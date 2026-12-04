@@ -1,7 +1,7 @@
 /* LinguaFlash · Full Dialogue HQ Audio v2
    Unified dialogue playback on iOS/mobile.
    - Chinese/English prefer stored HQ audio.
-   - Vietnamese and missing HQ use the untouched native speech bridge.
+   - Vietnamese dialogue prefers stored HQ; missing HQ uses the native speech bridge.
    - Avoids routing fallback speech through stacked HQ speechSynthesis patches.
 */
 (() => {
@@ -10,6 +10,40 @@
   window.__LF_DIALOGUE_FULL_HQ_V2__ = true;
 
   let playbackToken = 0;
+  let vietnameseAudio = null;
+  const vietnameseFiles = new Map();
+  const normVi = text => String(text || '').replace(/[’]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+
+  async function loadVietnameseFiles() {
+    const cfg = window.LINGUAFLASH_SUPABASE || {};
+    const base = String(cfg.url || '').replace(/\/$/, '');
+    if (!base || !cfg.anonKey) return;
+    const next = new Map();
+    for (let offset = 0; ; offset += 500) {
+      const url = base + '/rest/v1/vietnamese_audio_manifest?select=source_text,storage_path&locale=eq.vi-VN&order=audio_key.asc&limit=500&offset=' + offset;
+      const res = await fetch(url, { headers: { apikey: cfg.anonKey, Accept: 'application/json' }, cache: 'no-store' });
+      if (!res.ok) throw new Error('Vietnamese HQ manifest unavailable');
+      const rows = await res.json();
+      if (!Array.isArray(rows)) throw new Error('Invalid Vietnamese HQ manifest');
+      rows.forEach(row => { if (row.source_text && /\.mp3$/i.test(row.storage_path || '')) next.set(normVi(row.source_text), base + '/storage/v1/object/public/vietnamese-audio/' + row.storage_path.split('/').map(encodeURIComponent).join('/')); });
+      if (rows.length < 500) break;
+    }
+    vietnameseFiles.clear(); next.forEach((url, key) => vietnameseFiles.set(key, url));
+  }
+  const vietnameseHQ = {
+    defaultRate: 0.88,
+    has: text => vietnameseFiles.has(normVi(text)),
+    play(text, rate, hooks) {
+      const url = vietnameseFiles.get(normVi(text)); if (!url) return false;
+      const audio = new Audio(url); vietnameseAudio = audio; audio.playbackRate = rate;
+      let done = false;
+      const finish = callback => { if (done || vietnameseAudio !== audio) return; done = true; vietnameseAudio = null; callback?.(); };
+      audio.onended = () => finish(hooks.onend); audio.onerror = () => finish(hooks.onerror);
+      try { Promise.resolve(audio.play()).catch(() => finish(hooks.onerror)); } catch (_) { finish(hooks.onerror); }
+      return true;
+    },
+    stop() { const audio = vietnameseAudio; vietnameseAudio = null; if (audio) { audio.onended = null; audio.onerror = null; audio.pause(); } }
+  };
 
   function toast(message, icon) {
     try { if (typeof window.showToast === 'function') window.showToast(message, icon || '🎧'); } catch (_) {}
@@ -44,6 +78,7 @@
   function hqFor(languageKey) {
     if (languageKey === 'cn') return window.LFChineseHQAudio || null;
     if (languageKey === 'en') return window.LFEnglishHQAudio || null;
+    if (languageKey === 'vn') return vietnameseHQ;
     return null;
   }
 
@@ -67,6 +102,7 @@
     playbackToken += 1;
     try { window.LFChineseHQAudio?.stop?.(); } catch (_) {}
     try { window.LFEnglishHQAudio?.stop?.(); } catch (_) {}
+    try { vietnameseHQ.stop(); } catch (_) {}
     try { window.LFNativeSpeech?.cancel?.(); } catch (_) {
       try { window.speechSynthesis?.cancel?.(); } catch (__){ }
     }
@@ -96,10 +132,12 @@
       nativeSpeak(piece, next);
     };
 
-    next();
+    if (languageKey === 'vn') {
+      loadVietnameseFiles().catch(() => { vietnameseFiles.clear(); }).then(() => { if (token === playbackToken) next(); });
+    } else next();
     toast(
       languageKey === 'vn'
-        ? 'Đang phát bản tiếng Việt bằng giọng hệ thống…'
+        ? 'Đang phát bản tiếng Việt bằng HQ audio nếu có…'
         : languageKey === 'en'
           ? 'Playing the full dialogue with HQ audio where available…'
           : 'Đang phát toàn bộ hội thoại bằng audio HQ…',

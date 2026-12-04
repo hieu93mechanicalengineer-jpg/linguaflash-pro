@@ -14,6 +14,32 @@ const safe = (s: unknown) => norm(s).toLowerCase().replace(/[^a-z0-9_-]+/g, "-")
 const isMp3 = (a: Uint8Array) =>
   a.length > 4 && ((a[0] === 73 && a[1] === 68 && a[2] === 51) ||
   (a[0] === 255 && (a[1] & 224) === 224));
+function verifyFishMp3(a: Uint8Array){
+ let pos=0, frames=0;
+ if(a.length>=10&&a[0]===73&&a[1]===68&&a[2]===51){
+  if([a[6],a[7],a[8],a[9]].some(v=>v>=128))return false;
+  pos=10+(a[6]<<21)+(a[7]<<14)+(a[8]<<7)+a[9]+((a[5]&16)?10:0);
+ }
+ const rates=[11025,12000,8000], rates2=[22050,24000,16000], rates1=[44100,48000,32000];
+ const br2=[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160,0],br1=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320,0];
+ while(pos+4<=a.length){
+  if(a.length-pos===128&&a[pos]===84&&a[pos+1]===65&&a[pos+2]===71){pos+=128;break;}
+  const b=a[pos+1],c=a[pos+2],d=a[pos+3];
+  if(a[pos]!==255||(b&224)!==224||((b>>1)&3)!==1)return false;
+  const version=(b>>3)&3,rateIndex=(c>>2)&3,bitIndex=c>>4;
+  if(version===1||rateIndex===3)return false;
+  const sample=(version===3?rates1:version===2?rates2:rates)[rateIndex];
+  const bitrate=(version===3?br1:br2)[bitIndex];
+  if(sample!==24000||bitrate!==64||(d>>6)!==3)return false;
+  const size=Math.floor((version===3?144:72)*bitrate*1000/sample)+((c>>1)&1);
+  if(size<4||pos+size>a.length)return false;
+  pos+=size;frames++;
+ }
+ return frames>0&&pos===a.length;
+}
+function fishRequest(text: string,key: string,voice: string | null): RequestInit{
+ return {method:"POST",redirect:"error",headers:{Authorization:"Bearer "+key,model:"s3-pro-free","Content-Type":"application/json"},body:JSON.stringify({text,format:"mp3",mp3_bitrate:64,sample_rate:24000,...(voice?{reference_id:voice}:{})})};
+}
 const isDictionary = (s: string) => /dictionary|trilingual|từ điển|词典/i.test(s);
 
 type AudioRequest = { audio_key?: string; text?: string; lesson_id?: string; content_type?: string };
@@ -43,20 +69,22 @@ Deno.serve(async (req: Request) => {
   let body: { provider?: string; language?: string; items?: AudioRequest[]; repair_hometown?: boolean };
   try { body = await req.json(); }
   catch { return response({ error: "Invalid JSON" }, 400); }
-  const provider = body.provider ?? "heygen";
+  const provider = body.provider;
+  if (!provider) return response({ error: "Explicit audio provider required" }, 400);
   if (provider !== "fish" && provider !== "heygen") return response({ error: "Unknown audio provider" }, 400);
   const fish = provider === "fish";
   const lang = body.language;
-  if (lang !== "en" && lang !== "zh") return response({ error: "language must be en or zh" }, 400);
+  if (lang !== "en" && lang !== "zh" && lang !== "vi") return response({ error: "language must be en, zh or vi" }, 400);
+  if (lang === "vi" && !fish) return response({ error: "Vietnamese HQ currently requires Fish Audio Free" }, 400);
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 4)
     return response({ error: "1–4 items are required per request" }, 400);
 
-  const table = lang === "en" ? "english_audio_manifest" : "chinese_audio_manifest";
-  const bucket = lang === "en" ? "english-audio" : "chinese-audio";
-  const voice = fish ? null : lang === "en" ? "83548de556df48ba8c09c42a57c51d85"
+  const table = lang === "en" ? "english_audio_manifest" : lang === "zh" ? "chinese_audio_manifest" : "vietnamese_audio_manifest";
+  const bucket = lang === "en" ? "english-audio" : lang === "zh" ? "chinese-audio" : "vietnamese-audio";
+  const voice = fish ? (Deno.env.get(lang === "en" ? "FISH_VOICE_EN" : lang === "zh" ? "FISH_VOICE_ZH" : "FISH_VOICE_VI")?.trim() || null) : lang === "en" ? "83548de556df48ba8c09c42a57c51d85"
     : "6c364011f30747c9a0a89eec3787cadc";
-  const locale = lang === "en" ? "en-US" : "zh-CN";
-  const model = fish ? "s2.1-pro-free" : "heygen-voice-1-turbo-free";
+  const locale = lang === "en" ? "en-US" : lang === "zh" ? "zh-CN" : "vi-VN";
+  const model = fish ? "s3-pro-free" : "heygen-voice-1-turbo-free";
   const results: Record<string, unknown>[] = [];
 
   for (const item of body.items) {
@@ -156,11 +184,7 @@ Deno.serve(async (req: Request) => {
       const fishKey = fish ? Deno.env.get("FISH_API_KEY")?.trim() : undefined;
       if (fish && !fishKey) throw Error("FISH_API_KEY is not configured");
       if (!fish && !heygenKey) throw Error("HEYGEN_API_KEY is not configured");
-      const tts = fish ? await fetch("https://api.fish.audio/v1/tts", {
-        method: "POST", redirect: "error",
-        headers: { Authorization: "Bearer " + fishKey, model, "Content-Type": "application/json" },
-        body: JSON.stringify({ text, format: "mp3", mp3_bitrate: 64, sample_rate: 24000 })
-      }) : await fetch("https://api.heygen.com/v3/models/audio/tts/stream", {
+      const tts = fish ? await fetch("https://api.fish.audio/v1/tts", fishRequest(text, fishKey!, voice)) : await fetch("https://api.heygen.com/v3/models/audio/tts/stream", {
         method: "POST",
         headers: { "X-Api-Key": heygenKey!, "Content-Type": "application/json", "Accept": "audio/mpeg" },
         body: JSON.stringify({
@@ -170,7 +194,7 @@ Deno.serve(async (req: Request) => {
         }),
       });
       if (!tts.ok) {
-        const message = (await tts.text()).slice(0, 500);
+        const message = fish ? "Free model request failed; no fallback attempted" : (await tts.text()).slice(0, 500);
         const error = new Error((fish ? "Fish Audio HTTP " : "HeyGen HTTP ") + tts.status + ": " + message);
         results.push({ ok: false, audio_key: id, error: error.message,
           status: tts.status, retry_after: tts.headers.get("Retry-After") });
@@ -178,6 +202,7 @@ Deno.serve(async (req: Request) => {
       }
       const bytes = new Uint8Array(await tts.arrayBuffer());
       if (!isMp3(bytes)) throw Error(provider + " did not return valid MP3 bytes; no file saved");
+      if (fish && !verifyFishMp3(bytes)) throw Error("Fish Audio output is not verified 64 kbps mono MP3 at 24 kHz; no file saved");
       const { error: uploadError } = await client.storage.from(bucket).upload(path, bytes, {
         contentType: "audio/mpeg", upsert: false, cacheControl: "31536000",
       });
