@@ -823,7 +823,7 @@
       panel.innerHTML =
         '<div class="lf-audio-bulk-title">🔍 Kiểm tra trước · chỉ tạo sau khi xác nhận</div>' +
         '<div class="lf-audio-controls">' +
-        '<div><label for="lfAudioProvider">Nguồn âm thanh</label><select id="lfAudioProvider"><option value="kokoro">Kokoro · máy Windows</option><option value="fish">Fish Audio · S2.1 Pro Free</option><option value="heygen">HeyGen · thủ công</option></select></div>' +
+        '<div><label for="lfAudioProvider">Nguồn âm thanh</label><select id="lfAudioProvider"><option value="kokoro">Kokoro · máy Windows</option><option value="fish">Fish Audio · S3 Pro Free</option><option value="heygen">HeyGen · thủ công</option></select></div>' +
         '<div><label for="lfAudioLanguage">1. Chọn ngôn ngữ</label>' +
         '<select id="lfAudioLanguage"><option value="en">🇬🇧 Tiếng Anh (toàn bộ bài có trong thư viện)</option>' +
         '<option value="zh">🇨🇳 Tiếng Trung (từ vựng, câu mẫu, hội thoại)</option>' +
