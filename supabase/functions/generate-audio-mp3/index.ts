@@ -40,6 +40,17 @@ function verifyFishMp3(a: Uint8Array){
 function fishRequest(text: string,key: string,voice: string | null): RequestInit{
  return {method:"POST",redirect:"error",headers:{Authorization:"Bearer "+key,model:"s3-pro-free","Content-Type":"application/json"},body:JSON.stringify({text,format:"mp3",mp3_bitrate:64,sample_rate:24000,...(voice?{reference_id:voice}:{})})};
 }
+// Public Fish Official voice reference IDs (not API keys).
+// Override individually using existing server-side FISH_VOICE_* configuration.
+function fishVoice(lang: "en" | "zh" | "vi", readEnv: (key: string) => string | undefined): string {
+  const defaults = {
+    en: "933563129e564b19a115bedd57b7406a", // Sarah
+    zh: "74c6aba5cbf94a15bbdc547ffce5cb38", // Yutong
+    vi: "51a8ed94b23843818d9ceeb742c8767e", // Trang
+  };
+  const configured = readEnv("FISH_VOICE_" + lang.toUpperCase())?.trim();
+  return configured || defaults[lang];
+}
 const isDictionary = (s: string) => /dictionary|trilingual|từ điển|词典/i.test(s);
 
 type AudioRequest = { audio_key?: string; text?: string; lesson_id?: string; content_type?: string };
@@ -81,7 +92,7 @@ Deno.serve(async (req: Request) => {
 
   const table = lang === "en" ? "english_audio_manifest" : lang === "zh" ? "chinese_audio_manifest" : "vietnamese_audio_manifest";
   const bucket = lang === "en" ? "english-audio" : lang === "zh" ? "chinese-audio" : "vietnamese-audio";
-  const voice = fish ? (Deno.env.get(lang === "en" ? "FISH_VOICE_EN" : lang === "zh" ? "FISH_VOICE_ZH" : "FISH_VOICE_VI")?.trim() || null) : lang === "en" ? "83548de556df48ba8c09c42a57c51d85"
+  const voice = fish ? fishVoice(lang, key => Deno.env.get(key)) : lang === "en" ? "83548de556df48ba8c09c42a57c51d85"
     : "6c364011f30747c9a0a89eec3787cadc";
   const locale = lang === "en" ? "en-US" : lang === "zh" ? "zh-CN" : "vi-VN";
   const model = fish ? "s3-pro-free" : "heygen-voice-1-turbo-free";
