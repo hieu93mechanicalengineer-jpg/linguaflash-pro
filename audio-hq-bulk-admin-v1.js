@@ -115,7 +115,7 @@
     }
   }
 
-  function collectDialogueAudio(zh, en) {
+  function collectDialogueAudio(zh, en, vi) {
     try {
       if (typeof DIALOGUES_DB === 'undefined' || !DIALOGUES_DB) return;
       Object.entries(DIALOGUES_DB).forEach(([dialogueKey, dialogue]) => {
@@ -128,6 +128,7 @@
           }
           // English dialogue translations remain part of the full English HQ library.
           add(en, 'en', line?.en, lessonId, 'dialogue', lessonTitle);
+          add(vi, 'vi', line?.vn, lessonId, 'dialogue', lessonTitle);
         });
       });
     } catch (_) {}
@@ -195,8 +196,9 @@
     // Users can explicitly open a large pack in Study first when needed.
     const zh = new Map();
     const en = new Map();
-    if (scope !== 'zh') await collectEnglishCards(en);
-    if (scope !== 'en') {
+    const vi = new Map();
+    if (scope === 'en' || scope === 'both') await collectEnglishCards(en);
+    if (scope === 'zh' || scope === 'both') {
       await collectChineseCards(zh);
       if (typeof GIA_HAN_GRAMMAR_DB !== 'undefined') {
         for (const [n, items] of Object.entries(GIA_HAN_GRAMMAR_DB)) {
@@ -205,14 +207,14 @@
         }
       }
     }
-    collectDialogueAudio(zh, en);
-    if (scope !== 'zh') await loadWorkspaceLessons(en);
-    return { zh: [...zh.values()], en: [...en.values()] };
+    collectDialogueAudio(zh, en, vi);
+    if (scope === 'en' || scope === 'both') await loadWorkspaceLessons(en);
+    return { zh: [...zh.values()], en: [...en.values()], vi: [...vi.values()] };
   }
 
   async function existingSet(lang) {
-    const table = lang === 'zh' ? 'chinese_audio_manifest' : 'english_audio_manifest';
-    const locale = lang === 'zh' ? 'zh-CN' : 'en-US';
+    const table = lang === 'zh' ? 'chinese_audio_manifest' : lang === 'vi' ? 'vietnamese_audio_manifest' : 'english_audio_manifest';
+    const locale = lang === 'zh' ? 'zh-CN' : lang === 'vi' ? 'vi-VN' : 'en-US';
     const normalizer = lang === 'zh' ? normZh : normEn;
     const result = new Map();
     for (let from = 0; ; from += 1000) {
@@ -252,7 +254,7 @@
 
 
   function languageLabel(lang) {
-    return lang === 'zh' ? '🇨🇳 Tiếng Trung' : '🇬🇧 Tiếng Anh';
+    return lang === 'zh' ? '🇨🇳 Tiếng Trung' : lang === 'vi' ? '🇻🇳 Tiếng Việt' : '🇬🇧 Tiếng Anh';
   }
 
   function setBusy(busy) {
@@ -425,14 +427,15 @@
   }
 
   async function performScan(scope) {
-    const langs = scope === 'both' ? ['zh', 'en'] : scope === 'zh' || scope === 'en' ? [scope] : [];
+    const langs = scope === 'both' ? ['zh', 'en'] : ['zh','en','vi'].includes(scope) ? [scope] : [];
+    if (scope === 'vi' && audioProvider() !== 'fish') throw new Error('Tiếng Việt hiện chỉ hỗ trợ Fish Audio Free. Hãy chọn Fish Audio.');
     if (!langs.length) throw new Error('Hãy chọn ngôn ngữ trước khi kiểm tra.');
     setStatus('🔎 Đang đọc các bài học và đối chiếu với thư viện âm thanh…');
     const all = await collectAll(scope);
     const groups = [];
     for (const lang of langs) {
       setStatus('🔎 Đang kiểm tra ' + languageLabel(lang) + ' với kho âm thanh đã lưu…');
-      const source = lang === 'zh' ? all.zh : all.en;
+      const source = all[lang];
       const stored = await existingSet(lang);
       const normalizer = lang === 'zh' ? normZh : normEn;
       const byLesson = new Map();
@@ -515,6 +518,7 @@
     if (running || !latestScan || !isAdmin || !session?.access_token) return;
     const groups = selectedMissingGroups();
     const total = groups.reduce((n, group) => n + group.itemsMissing.length, 0);
+    if (groups.some(g => g.lang === 'vi') && audioProvider() !== 'fish') { setStatus('Tiếng Việt chỉ hỗ trợ Fish Audio Free.', 'error'); return; }
     if (!total) {
       setStatus('✅ Không có mục mới cần tạo. Hãy kiểm tra lại nếu bạn vừa thêm bài.');
       return;
@@ -756,7 +760,7 @@
   // Legacy API compatibility. This only scans; generation always needs an explicit second click.
   function run(scope) {
     const select = document.getElementById('lfAudioLanguage');
-    if (select && (scope === 'en' || scope === 'zh' || scope === 'both')) select.value = scope;
+    if (select && ['en','zh','vi','both'].includes(scope)) select.value = scope;
     return checkAudio();
   }
 
@@ -827,7 +831,7 @@
         '<div><label for="lfAudioLanguage">1. Chọn ngôn ngữ</label>' +
         '<select id="lfAudioLanguage"><option value="en">🇬🇧 Tiếng Anh (toàn bộ bài có trong thư viện)</option>' +
         '<option value="zh">🇨🇳 Tiếng Trung (từ vựng, câu mẫu, hội thoại)</option>' +
-        '<option value="both">🌐 Cả hai ngôn ngữ</option></select></div>' +
+        '<option value="vi">🇻🇳 Tiếng Việt (hội thoại · Fish Audio)</option><option value="both">🌐 Tiếng Anh và Trung</option></select></div>' +
         '<button id="lfAudioScan" type="button">🔎 1. Kiểm tra âm thanh</button></div>' +
         '<div id="lfAudioScanSummary" class="lf-audio-summary">Chưa kiểm tra. Bấm "1. Kiểm tra âm thanh" để xem bài nào còn thiếu. Chưa tạo file nào.</div>' +
         '<div class="lf-audio-controls lf-audio-lesson-picker">' +
