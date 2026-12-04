@@ -59,6 +59,17 @@ type Existing = {
   model?: string; voice_id?: string | null; duration_seconds?: number | null;
 };
 
+function safeFishError(raw: string,header: string | null,secrets: (string | undefined)[]){
+ let value="";
+ try{const obj=JSON.parse(raw);const v=obj?.message??obj?.detail??obj?.error??obj?.code;value=typeof v==="string"?v:v==null?"":JSON.stringify(v);}catch(_){value=raw;}
+ const clean=(input: unknown)=>{
+  let out=String(input??"");
+  for(const secret of secrets)if(secret)out=out.split(secret).join("[REDACTED]");
+  return out.replace(/Bearer\s+[^\s"',;]+/gi,"Bearer [REDACTED]").replace(/(?:api[_ -]?key|authorization|secret|token|password)["']?\s*[:=]\s*["']?[^\s"',;}]+/gi,"[REDACTED]").replace(/[A-Za-z0-9_+\/=.-]{24,}/g,"[REDACTED]").replace(/https?:\/\/\S+/gi,"[URL REDACTED]").replace(/[\u0000-\u001f\u007f]/g," ").slice(0,300);
+ };
+ return {message:clean(value)||"No safe error message",code:clean(header)};
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return response({ error: "POST only" }, 405);
@@ -205,7 +216,8 @@ Deno.serve(async (req: Request) => {
         }),
       });
       if (!tts.ok) {
-        const message = fish ? "Free model request failed; no fallback attempted" : (await tts.text()).slice(0, 500);
+        const detail = fish ? safeFishError((await tts.text()).slice(0, 6000), tts.headers.get("x-fish-error-code"), [fishKey, serviceKey, token, base, heygenKey]) : null;
+        const message = detail ? [detail.code, detail.message, "No fallback attempted"].filter(Boolean).join(" · ") : (await tts.text()).slice(0, 500);
         const error = new Error((fish ? "Fish Audio HTTP " : "HeyGen HTTP ") + tts.status + ": " + message);
         results.push({ ok: false, audio_key: id, error: error.message,
           status: tts.status, retry_after: tts.headers.get("Retry-After") });
