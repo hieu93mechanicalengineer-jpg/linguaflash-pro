@@ -18,7 +18,7 @@ function verifyFishMp3(a: Uint8Array){
  let pos=0, frames=0;
  if(a.length>=10&&a[0]===73&&a[1]===68&&a[2]===51){
   if([a[6],a[7],a[8],a[9]].some(v=>v>=128))return false;
-  pos=10+(a[6]<<21)+(a[7]<<14)+(a[8]<<7)+a[9]+((a[5]&16)?10:0);
+  pos=10+(a[6]<<21)+(a[7]<<14)+(a[8]<<7)+a[9]+((a[3]===4&&(a[5]&16))?10:0);
  }
  const rates=[11025,12000,8000], rates2=[22050,24000,16000], rates1=[44100,48000,32000];
  const br2=[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160,0],br1=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320,0];
@@ -30,7 +30,7 @@ function verifyFishMp3(a: Uint8Array){
   if(version===1||rateIndex===3)return false;
   const sample=(version===3?rates1:version===2?rates2:rates)[rateIndex];
   const bitrate=(version===3?br1:br2)[bitIndex];
-  if(sample!==24000||bitrate!==64||(d>>6)!==3)return false;
+  if(sample!==44100||bitrate!==64||(d>>6)!==3)return false;
   const size=Math.floor((version===3?144:72)*bitrate*1000/sample)+((c>>1)&1);
   if(size<4||pos+size>a.length)return false;
   pos+=size;frames++;
@@ -38,7 +38,7 @@ function verifyFishMp3(a: Uint8Array){
  return frames>0&&pos===a.length;
 }
 function fishRequest(text: string,key: string,voice: string | null): RequestInit{
- return {method:"POST",redirect:"error",headers:{Authorization:"Bearer "+key,model:"s3-pro-free","Content-Type":"application/json"},body:JSON.stringify({text,format:"mp3",mp3_bitrate:64,sample_rate:24000,...(voice?{reference_id:voice}:{})})};
+ return {method:"POST",redirect:"error",headers:{Authorization:"Bearer "+key,model:"s3-pro-free","Content-Type":"application/json"},body:JSON.stringify({text,format:"mp3",mp3_bitrate:64,...(voice?{reference_id:voice}:{})})};
 }
 // Public Fish Official voice reference IDs (not API keys).
 // Override individually using existing server-side FISH_VOICE_* configuration.
@@ -225,14 +225,14 @@ Deno.serve(async (req: Request) => {
       }
       const bytes = new Uint8Array(await tts.arrayBuffer());
       if (!isMp3(bytes)) throw Error(provider + " did not return valid MP3 bytes; no file saved");
-      if (fish && !verifyFishMp3(bytes)) throw Error("Fish Audio output is not verified 64 kbps mono MP3 at 24 kHz; no file saved");
+      if (fish && !verifyFishMp3(bytes)) throw Error("Fish Audio output is not verified 64 kbps mono MP3 at 44.1 kHz; no file saved");
       const { error: uploadError } = await client.storage.from(bucket).upload(path, bytes, {
         contentType: "audio/mpeg", upsert: false, cacheControl: "31536000",
       });
       if (uploadError) throw uploadError;
       await save(path);
       results.push({ ok: true, audio_key: id, path, bytes: bytes.length,
-        bitrate_kbps: 64, channels: 1, sample_rate_hz: 24000 });
+        bitrate_kbps: 64, channels: 1, sample_rate_hz: fish ? 44100 : 24000 });
     } catch (e) {
       results.push({ ok: false, audio_key: id, error: String((e as Error)?.message || e) });
     } finally {
