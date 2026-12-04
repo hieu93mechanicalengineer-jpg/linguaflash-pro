@@ -74,15 +74,16 @@ Deno.serve(async (req: Request) => {
   if (provider !== "fish" && provider !== "heygen") return response({ error: "Unknown audio provider" }, 400);
   const fish = provider === "fish";
   const lang = body.language;
-  if (lang !== "en" && lang !== "zh") return response({ error: "language must be en or zh" }, 400);
+  if (lang !== "en" && lang !== "zh" && lang !== "vi") return response({ error: "language must be en, zh or vi" }, 400);
+  if (lang === "vi" && !fish) return response({ error: "Vietnamese HQ currently requires Fish Audio Free" }, 400);
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 4)
     return response({ error: "1–4 items are required per request" }, 400);
 
-  const table = lang === "en" ? "english_audio_manifest" : "chinese_audio_manifest";
-  const bucket = lang === "en" ? "english-audio" : "chinese-audio";
-  const voice = fish ? (Deno.env.get(lang === "en" ? "FISH_VOICE_EN" : "FISH_VOICE_ZH")?.trim() || null) : lang === "en" ? "83548de556df48ba8c09c42a57c51d85"
+  const table = lang === "en" ? "english_audio_manifest" : lang === "zh" ? "chinese_audio_manifest" : "vietnamese_audio_manifest";
+  const bucket = lang === "en" ? "english-audio" : lang === "zh" ? "chinese-audio" : "vietnamese-audio";
+  const voice = fish ? (Deno.env.get(lang === "en" ? "FISH_VOICE_EN" : lang === "zh" ? "FISH_VOICE_ZH" : "FISH_VOICE_VI")?.trim() || null) : lang === "en" ? "83548de556df48ba8c09c42a57c51d85"
     : "6c364011f30747c9a0a89eec3787cadc";
-  const locale = lang === "en" ? "en-US" : "zh-CN";
+  const locale = lang === "en" ? "en-US" : lang === "zh" ? "zh-CN" : "vi-VN";
   const model = fish ? "s3-pro-free" : "heygen-voice-1-turbo-free";
   const results: Record<string, unknown>[] = [];
 
