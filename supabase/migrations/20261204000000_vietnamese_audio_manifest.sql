@@ -20,7 +20,7 @@ grant select on public.vietnamese_audio_manifest to anon, authenticated;
 grant all on public.vietnamese_audio_manifest to service_role;
 create policy "Public can read Vietnamese audio manifest"
 on public.vietnamese_audio_manifest for select to anon, authenticated using (true);
-create index if not exists vietnamese_audio_manifest_locale_source_idx on public.vietnamese_audio_manifest(locale,source_text);
+create index if not exists vietnamese_audio_manifest_source_idx on public.vietnamese_audio_manifest using hash(source_text);
 insert into storage.buckets (id,name,public,allowed_mime_types)
 values ('vietnamese-audio','vietnamese-audio',true,array['audio/mpeg'])
 on conflict (id) do nothing;
