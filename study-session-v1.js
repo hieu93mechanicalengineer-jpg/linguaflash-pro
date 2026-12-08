@@ -77,7 +77,7 @@
     if (lang && optionExists(lang, session.language)) lang.value = session.language;
     if (cat && optionExists(cat, session.category)) {
       cat.value = session.category;
-      try { if (typeof updateSubtopicDropdown === 'function') updateSubtopicDropdown(); } catch (_) {}
+      try { if (typeof updateSubtopicDropdown === 'function') updateSubtopicDropdown(session.topic); } catch (_) {}
     }
     if (topic && optionExists(topic, session.topic)) topic.value = session.topic;
     if (due && typeof session.dueOnly === 'boolean') due.checked = session.dueOnly;
@@ -284,3 +284,4 @@
   window.lfSaveStudySession = saveSession;
   window.lfRestoreStudySession = () => syncFromCloud(false);
 })();
+

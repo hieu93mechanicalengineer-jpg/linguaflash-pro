@@ -60,7 +60,7 @@
       // then restore the exact lesson if it still exists in the current content bundle.
       if (category && optionExists(category, prefs.category)) {
         category.value = prefs.category;
-        try { if (typeof updateSubtopicDropdown === 'function') updateSubtopicDropdown(); } catch (_) {}
+        try { if (typeof updateSubtopicDropdown === 'function') updateSubtopicDropdown(prefs.topic); } catch (_) {}
       }
       if (topic && optionExists(topic, prefs.topic)) topic.value = prefs.topic;
       if (dueOnly && typeof prefs.dueOnly === 'boolean') dueOnly.checked = prefs.dueOnly;
@@ -90,3 +90,4 @@
   window.lfSaveStudyFilterPrefs = savePrefs;
   window.lfRestoreStudyFilterPrefs = restorePrefs;
 })();
+

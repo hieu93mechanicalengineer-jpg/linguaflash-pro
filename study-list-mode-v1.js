@@ -125,6 +125,7 @@
       if(!cardHasLanguage(card,langValue,langCode)) return false;
       if(cat!=='ALL'&&categoryOf(card)!==cat) return false;
       if(topic!=='ALL'){
+        if(typeof studyTopicMatches==='function') return studyTopicMatches(card,topic,langValue);
         const rawTopic=clean(card?.topic||'Chung');
         const cardSub=subOf(rawTopic);
         if(rawTopic!==topic&&cardSub!==wantedSub) return false;
@@ -213,7 +214,14 @@
         `<button type="button" class="lfsl-quick" data-lfsl-section="${key}" aria-pressed="${unitSection === key}">${name} ${counts[key]}</button>`).join('') + '</div>';
     }
     const selected = unit2 && unitSection !== 'all' ? deck.filter(card => sectionOf(card) === unitSection) : deck;
-    let rows = selected.map(card => normalizeCard(card, lang)).filter(row => row.source);
+    let rows = selected.map(card => {
+      const row = normalizeCard(card, lang);
+      if (lang === 'en' && selectedLessonTopic !== 'ALL' && typeof getStudyLessonSection === 'function') {
+        const section = getStudyLessonSection(card, 'Tiếng Anh');
+        if (section) row.topic = section;
+      }
+      return row;
+    }).filter(row => row.source);
     availableCount = rows.length;
     if (practice && shortRound) rows = rows.slice(roundStart, roundStart + SHORT_ROUND_SIZE);
     if (retry) rows = rows.filter(row => retry.has(row.id));
@@ -384,4 +392,5 @@ body.${BODY_CLASS} #flashcardContainer,body.${BODY_CLASS} #studyEmptyState,body.
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
   window.LFStudyListMode={render,setMode,getMode:()=>mode,getFullDeck:getDeck};
 })();
+
 

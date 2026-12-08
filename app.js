@@ -44,7 +44,7 @@
   document.write('<script src="./data/business-elementary1-unit1.js?v=20261114"><\/script>');
   document.write('<script src="./data/english-classic-l4-u8-l2.js?v=134"><\/script>');
   document.write('<script src="./data/english-level2-u5-u6-l2.js?v=20261114"><\/script>');
-  document.write('<script src="./app-core.js?v=143"><\/script>');
+  document.write('<script src="./app-core.js?v=144"><\/script>');
 
   document.write('<script src="./audio-native-bridge-v1.js?v=105"><\/script>');
   document.write('<script src="./english-hq-audio-v1.js?v=134"><\/script>');
@@ -74,9 +74,9 @@
   document.write('<script src="./audio-hq-bulk-admin-v1.js?v=150"><\/script>');
   document.write('<script src="./chinese-dialogue-hq-status-v1.js?v=105"><\/script>');
   document.write('<script src="./english-dialogue-transcript-v1.js?v=117"><\/script>');
-  document.write('<script src="./study-session-v1.js?v=120"><\/script>');
+  document.write('<script src="./study-session-v1.js?v=121"><\/script>');
   document.write('<script src="./smart-daily-session-v2.js?v=120"><\/script>');
-  document.write('<script src="./study-list-mode-v1.js?v=128"><\/script>');
+  document.write('<script src="./study-list-mode-v1.js?v=129"><\/script>');
   document.write('<script src="./study-list-auto-font-v1.js?v=105"><\/script>');
   document.write('<script src="./study-list-hanzi-zoom-v1.js?v=105"><\/script>');
   document.write('<script src="./chinese-study-workspace.js?v=144"><\/script>');
@@ -84,5 +84,6 @@
   document.write('<script src="./english-51talk-review-trainer-v1.js?v=143"><\/script>');
   document.write('<script src="./lesson-import-v1.js?v=1"><\/script>');
 })();
+
 
 

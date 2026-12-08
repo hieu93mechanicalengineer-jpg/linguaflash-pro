@@ -763,20 +763,67 @@
       updateSubtopicDropdown();
     }
 
-    function updateSubtopicDropdown() {
+    // Study-level display only. Keep card.topic, card.id, audio keys and sync intact.
+    function getEnglishLegacyLessonTopic(topic) {
+      const s = String(topic || 'Chung').trim();
+      if (!/^51Talk English\s+-\s+/i.test(s)) return s;
+      if (!/\bUnit\s+\d+\s*[·:-]\s*Lesson\s+\d+\b/i.test(s)) return s;
+      const dots = s.split(/\s*·\s*/);
+      const lesson = dots.findIndex(p => /^Lesson\s+\d+$/i.test(p));
+      // Require a title before a known section. "Lesson 3 · Từ vựng" alone isn't a
+      // safe legacy identity; imported cards have an explicit sourceLabel.
+      const part = /^(?:từ vựng(?: chính| bổ sung| mở rộng)?|cụm từ|khởi động|câu mẫu(?: theo giáo trình)?|hội thoại(?:\s+.*)?|đọc hiểu|luyện nói(?:\s+.*)?|luyện dịch|đóng vai|ngữ pháp|ví dụ(?:\s+.*)?|bảng mua hàng|luyện tập|warm[- ]up|vocabulary|dialogue|grammar|reading|speaking|practice)$/i;
+      const section = dots.findIndex((p, i) => lesson >= 0 && i > lesson + 1 && part.test(p));
+      return section < 0 ? s : dots.slice(0, section).join(' · ');
+    }
+
+    function getStudyLessonTopic(card, lang) {
+      const raw = String(card?.topic || 'Chung').trim();
+      if (lang !== 'Tiếng Anh' || card?.lang !== 'Tiếng Anh') return raw;
+      if (String(card.id || '').startsWith('lfimp_')) {
+        const title = String(card.sourceLabel || '').trim();
+        const course = String(card.category || parseCategoryAndTopic(raw).cat).trim();
+        if (title && course) return title.startsWith(course + ' - ') ? title : course + ' - ' + title;
+      }
+      return getEnglishLegacyLessonTopic(raw);
+    }
+
+    function getStudyLessonSection(card, lang) {
+      const raw = String(card?.topic || '').trim();
+      const topic = getStudyLessonTopic(card, lang);
+      if (topic === raw) return '';
+      return String(card?.sourceSection || '').trim() ||
+        (raw.startsWith(topic + ' · ') ? raw.slice(topic.length + 3) : '');
+    }
+
+    function studyTopicMatches(card, topic, lang) {
+      if (topic === 'ALL') return true;
+      if (lang === 'Tiếng Anh') return getStudyLessonTopic(card, lang) === topic;
+      // Preserve the existing matching rules outside English Study.
+      return (card?.topic || 'Chung') === topic ||
+        parseCategoryAndTopic(card?.topic).sub === parseCategoryAndTopic(topic).sub;
+    }
+
+    function updateSubtopicDropdown(preferredTopic) {
       const catSelect = document.getElementById('studyCategoryFilter');
       const subSelect = document.getElementById('studyTopicFilter');
       if (!catSelect || !subSelect) return;
       const selectedCat = catSelect.value;
-      const currentSub = subSelect.value;
+      const currentSub = typeof preferredTopic === 'string' ? preferredTopic : subSelect.value;
+      const lang = document.getElementById('studyLangFilter')?.value;
 
       let pool = allCards;
       if (selectedCat !== 'ALL') {
         pool = allCards.filter(c => getCardCategory(c) === selectedCat);
       }
-      const topics = [...new Set(pool.map(c => c.topic || 'Chung'))];
+      const topicByRaw = new Map();
+      pool.forEach(c => topicByRaw.set(c.topic || 'Chung', getStudyLessonTopic(c, lang)));
+      const topics = [...new Set(pool.map(c => getStudyLessonTopic(c, lang)))];
       const extraTopics = customTopics.filter(t => selectedCat === 'ALL' || parseCategoryAndTopic(t).cat === selectedCat);
-      extraTopics.forEach(t => { if (!topics.includes(t)) topics.push(t); });
+      extraTopics.forEach(raw => {
+        const topic = lang === 'Tiếng Anh' ? topicByRaw.get(raw) || getEnglishLegacyLessonTopic(raw) : raw;
+        if (!topics.includes(topic)) topics.push(topic);
+      });
       subSelect.innerHTML = `<option value="ALL">${getLocalizedQuizLabel('opt_all_topics', 'All Lessons')}</option>`;
       topics.forEach(topic => {
         const opt = document.createElement('option');
@@ -784,7 +831,9 @@
         opt.textContent = ['Gia Hân','Tiếng Trung Huyền Anh'].includes(parseCategoryAndTopic(topic).cat) ? parseCategoryAndTopic(topic).sub : topic;
         subSelect.appendChild(opt);
       });
+      const migratedSub = topicByRaw.get(currentSub);
       if (topics.includes(currentSub)) subSelect.value = currentSub;
+      else if (topics.includes(migratedSub)) subSelect.value = migratedSub;
       
       populateQuizCategoryDropdown();
       populateRenameTopicDropdown();
@@ -1063,13 +1112,8 @@
 
       const pool = allCards.filter(c => {
         if (!getCardTextInLanguage(c, lang).trim()) return false;
-        const parsed = parseCategoryAndTopic(c.topic);
         if (cat !== 'ALL' && getCardCategory(c) !== cat) return false;
-        if (sub !== 'ALL') {
-          const selectedSub = parseCategoryAndTopic(sub).sub;
-          if (parsed.sub !== selectedSub) return false;
-        }
-        return true;
+        return studyTopicMatches(c, sub, lang);
       });
       const newCards = pool.filter(c => (c.repetitions || 0) === 0 && !(c.nextReview > now));
       let reviewCards = pool.filter(c => ((c.repetitions || 0) > 0 && (c.nextReview || 0) <= now) || (!c.nextReview && c.needsReview));
@@ -2972,4 +3016,5 @@
     try { loadDailyGoalSettings(); } catch (e) { console.warn('Daily goals:', e); }
 
     try { updateDeleteAdminUI(); } catch (e) {}
+
 

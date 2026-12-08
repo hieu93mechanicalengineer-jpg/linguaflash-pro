@@ -1,4 +1,4 @@
-const CACHE_NAME = 'linguaflash-v149-fish-s3-free';
+const CACHE_NAME = 'linguaflash-v150-study-lessons';
 
 // Common startup shell. app.js is now the source of truth for English mobile UI
 // and HQ audio; the service worker only adds generic study helpers and caches them.
@@ -32,12 +32,12 @@ const CORE_ASSETS = [
   './giahan-usage-examples-v2.js',
   './giahan-usage-hotfix-v1.js',
   './data/youtube-podcast.js',
-  './app.js?v=146',
+  './app.js?v=147',
   './data/business-elementary1-unit1.js?v=20261114',
   './data/english-classic-l4-u8-l2.js?v=134',
   './data/51talk-classic-level4-unit8-lesson2-weather.pdf',
   './data/english-level2-u5-u6-l2.js?v=20261114',
-  './app-core.js?v=143',
+  './app-core.js?v=144',
   './chinese-study-workspace.js?v=144',
   './english-unit2-data-v1.js',
   './english-class158-health-data-v1.js',
@@ -110,7 +110,7 @@ async function transformIndexResponse(response) {
     /<script src="\.\/app\.js(?:\?v=\d+)?"><\/script>/,
     `<script src="./data/giahan-translation-practice-v2.js?v=90"></script>
 <script src="./data/giahan-translation-practice-tc2-fix-v1.js?v=90"></script>
-<script src="./app.js?v=146"></script>
+<script src="./app.js?v=147"></script>
 <script>
 (function(){
   var ua = String(navigator.userAgent || '');
@@ -130,7 +130,7 @@ async function transformIndexResponse(response) {
     './quiz-multi-lesson-v1.js?v=90',
     './auto-pronunciation-v1.js?v=90',
     './podcast-auto-pronunciation-v1.js?v=90',
-    './study-filter-prefs.js?v=90'
+    './study-filter-prefs.js?v=91'
   ];
   var desktopScripts = [
     './english-51talk-desktop-workspace-v1.js?v=143',
@@ -152,7 +152,7 @@ async function transformIndexResponse(response) {
     './quiz-multi-lesson-v1.js?v=90',
     './auto-pronunciation-v1.js?v=90',
     './podcast-auto-pronunciation-v1.js?v=90',
-    './study-filter-prefs.js?v=90',
+    './study-filter-prefs.js?v=91',
     './weak-words-v1.js?v=90',
     './smart-study-queue-v1.js?v=115',
     './dialogue-active-recall-v1.js?v=90',
@@ -269,6 +269,7 @@ self.addEventListener('fetch', event => {
 
   event.respondWith(fetch(req).catch(() => caches.match(req)));
 });
+
 
 
 
