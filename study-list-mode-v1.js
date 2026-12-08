@@ -166,7 +166,7 @@
       ${c.source?cell('source',labels.source,`<div class="lfsl-source">${esc(row.source||'—')}</div>${row.topic?`<div class="lfsl-topic">${esc(row.topic)}</div>`:''}`):''}
       ${c.phonetic?cell('phonetic',labels.phonetic,`<span class="lfsl-phonetic">${esc(row.phonetic||'—')}</span>`):''}
       ${c.meaning?cell('meaning',labels.meaning,foldMeaning ? `<details><summary>Xem nghĩa</summary>${esc(row.meaning)}</details>` : `<span>${esc(row.meaning||'—')}</span>`):''}
-      ${c.other?cell('other',labels.other,`<span>${esc(row.other||'—')}</span>`):''}
+      ${c.other?cell('other',labels.other,`<span>${esc(row.other||'—')}</span>${lang==='en' && row.id.startsWith('lfimp_furn-bi-001_') && hasHan(row.other) ? `<button type="button" class="lfsl-listen" data-lfsl-audio="${esc(row.other)}" data-lfsl-lang="zh" aria-label="Nghe tiếng Trung" title="Nghe tiếng Trung">🔊 中文</button>` : ''}`):''}
       ${c.example?cell('example',labels.example,exampleHtml(row,lang)):''}
       ${practice?cell('answer','Nhập đáp án',exercise(row,lang)):''}
       <div class="lfsl-cell lfsl-audio" data-label="Nghe"><button type="button" class="lfsl-listen" data-lfsl-audio="${esc(row.source)}" data-lfsl-lang="${lang}" ${dialogue ? 'data-dialogue-audio aria-label="Nghe lại câu này"' : ''}>🔊</button></div>

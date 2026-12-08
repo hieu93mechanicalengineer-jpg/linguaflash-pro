@@ -102,6 +102,16 @@
     for (let i = 0; i < cards.length; i++) {
       if (i && i % 160 === 0) await sleep(0);
       const card = cards[i];
+      // This imported bilingual lesson keeps the English card IDs and adds a Chinese audio track.
+      if (card?.lang === 'Tiếng Anh' && String(card.id || '').startsWith('lfimp_furn-bi-001_')) {
+        if (!card.speaker) { // Speaker turns already enter the dialogue collector.
+          const isSentence = card.cardType === 'sentence';
+          const han = isSentence ? card.meaning : card.chinese;
+          const scope = card.topic || card.sourceLabel;
+          if (scope && hasHanzi(han)) add(map,'zh',han,scope,isSentence ? 'sentence' : 'vocab',scope);
+        }
+        continue;
+      }
       if (!['zh','Tiếng Trung'].includes(card?.lang) || /dictionary|trilingual|từ điển|词典/i.test([card.category,card.topic,card.sourceLabel].join(' '))) continue;
       const lesson = card.lang === 'zh'
         ? [card.category, card.topic].filter(Boolean).join(' - ').replace(/\s+[–—]\s+/g, ' - ')
