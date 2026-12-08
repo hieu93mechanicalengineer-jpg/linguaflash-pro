@@ -11,7 +11,7 @@ const CORE_ASSETS = [
   './chinese-hq-audio-v1.js?v=134',
   './english-audio-admin-v1.js?v=141',
   './chinese-audio-admin-v1.js',
-  './audio-hq-bulk-admin-v1.js?v=149',
+  './audio-hq-bulk-admin-v1.js?v=150',
   './dialogue-full-hq-v1.js?v=106',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -32,7 +32,7 @@ const CORE_ASSETS = [
   './giahan-usage-examples-v2.js',
   './giahan-usage-hotfix-v1.js',
   './data/youtube-podcast.js',
-  './app.js?v=145',
+  './app.js?v=146',
   './data/business-elementary1-unit1.js?v=20261114',
   './data/english-classic-l4-u8-l2.js?v=134',
   './data/51talk-classic-level4-unit8-lesson2-weather.pdf',
@@ -110,7 +110,7 @@ async function transformIndexResponse(response) {
     /<script src="\.\/app\.js(?:\?v=\d+)?"><\/script>/,
     `<script src="./data/giahan-translation-practice-v2.js?v=90"></script>
 <script src="./data/giahan-translation-practice-tc2-fix-v1.js?v=90"></script>
-<script src="./app.js?v=145"></script>
+<script src="./app.js?v=146"></script>
 <script>
 (function(){
   var ua = String(navigator.userAgent || '');
