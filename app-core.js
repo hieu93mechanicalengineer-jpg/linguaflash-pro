@@ -804,6 +804,16 @@
         parseCategoryAndTopic(card?.topic).sub === parseCategoryAndTopic(topic).sub;
     }
 
+    // A published English lesson uses the common deck, not the legacy 51Talk picker.
+    function isSelectedImportedEnglishLesson(pool = allCards) {
+      const lang = document.getElementById('studyLangFilter')?.value;
+      const cat = document.getElementById('studyCategoryFilter')?.value || 'ALL';
+      const topic = document.getElementById('studyTopicFilter')?.value;
+      return lang === 'Tiếng Anh' && !!topic && topic !== 'ALL' && pool.some(c =>
+        c.lang === lang && String(c.id || '').startsWith('lfimp_') &&
+        (cat === 'ALL' || getCardCategory(c) === cat) && studyTopicMatches(c, topic, lang));
+    }
+
     function updateSubtopicDropdown(preferredTopic) {
       const catSelect = document.getElementById('studyCategoryFilter');
       const subSelect = document.getElementById('studyTopicFilter');
@@ -1115,6 +1125,16 @@
         if (cat !== 'ALL' && getCardCategory(c) !== cat) return false;
         return studyTopicMatches(c, sub, lang);
       });
+      if (!dueOnly && isSelectedImportedEnglishLesson(pool)) {
+        // Opening a named lesson is separate from the scheduled daily queue.
+        filteredDeck = pool;
+        activeStudyBatchIds = new Set(pool.map(c => c.id));
+        activeStudyCompletedIds = new Set();
+        currentIndex = 0;
+        renderCurrentCard();
+        updateDailyGoalSummary(settings);
+        return;
+      }
       const newCards = pool.filter(c => (c.repetitions || 0) === 0 && !(c.nextReview > now));
       let reviewCards = pool.filter(c => ((c.repetitions || 0) > 0 && (c.nextReview || 0) <= now) || (!c.nextReview && c.needsReview));
       if (settings.reviewMode === 'missed') {
@@ -1154,7 +1174,7 @@
     }
 
     function renderCurrentCard() {
-      if (document.getElementById('studyDueOnly')?.checked || document.getElementById('lf51DesktopWorkspace')?.dataset.dueReview === 'true') window.lfSharedStudySync?.();
+      if (document.getElementById('studyDueOnly')?.checked || document.getElementById('lf51DesktopWorkspace')?.dataset.dueReview === 'true' || isSelectedImportedEnglishLesson(filteredDeck)) window.lfSharedStudySync?.();
       const container = document.getElementById('flashcardContainer');
       const emptyState = document.getElementById('studyEmptyState');
 

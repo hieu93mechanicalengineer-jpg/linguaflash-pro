@@ -229,6 +229,7 @@
     if(dueReview() && !document.body.classList.contains('lf-focus-mode')) return lang==='Tiếng Anh' || lang==='Tiếng Trung';
     if(chinese())return !document.body.classList.contains('lf-focus-mode');
     if(lang!=='Tiếng Anh') return false;
+    if (typeof isSelectedImportedEnglishLesson === 'function' && isSelectedImportedEnglishLesson()) return false;
     const cat=document.getElementById('studyCategoryFilter')?.value||'';
     const topic=document.getElementById('studyTopicFilter')?.value||'';
     let card=null;try{card=Array.isArray(filteredDeck)&&filteredDeck.length?filteredDeck[currentIndex]:null;}catch(_){}

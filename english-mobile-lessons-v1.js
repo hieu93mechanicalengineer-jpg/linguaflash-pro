@@ -202,6 +202,8 @@
   }
 
   function selected51Talk() {
+    if (!document.getElementById('studyDueOnly')?.checked &&
+        typeof isSelectedImportedEnglishLesson === 'function' && isSelectedImportedEnglishLesson()) return false;
     const lang = String(document.getElementById('studyLangFilter')?.value || '');
     const category = String(document.getElementById('studyCategoryFilter')?.value || '');
     const topic = String(document.getElementById('studyTopicFilter')?.value || '');
