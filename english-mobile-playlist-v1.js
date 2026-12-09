@@ -19,33 +19,96 @@
   function saveCfg(){try{localStorage.setItem(STORE+(isChinese()?"_zh":""),JSON.stringify(cfg))}catch(_){}}
 
   const isChinese=()=>document.getElementById('studyLangFilter')?.value==='Tiếng Trung';
-  let playlistLanguage='';
-  async function loadLessons(){
-    const language=isChinese()?'zh':'en';
-    if(language!==playlistLanguage){lessons=null;playlistLanguage=language;}
-    if(language==='zh'){
-      const ids=window.lfChineseStudy.topics().filter(id=>id!=='ALL');
-      lessons=Object.fromEntries(ids.map(id=>[id,{unit:'中文',title:id}]));
-      return lessons;
-    }
-    if(lessons)return lessons;
+  let staticLessons=null, importedLessons={}, importPending=null;
+  const trim=x=>typeof x==='string'?x.trim():'';
+  const lessonLabel=L=>[L.unit,L.title].filter(Boolean).join(' · ');
+  const lessonKey=L=>lessonLabel(L).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+  async function readPublishedEnglish(){
+    const config=window.LINGUAFLASH_SUPABASE;
+    if(!config?.url || !config.anonKey) return importedLessons;
+    if(importPending) return importPending;
+    importPending=(async()=>{
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),4000);
+      try{
+        const url=new URL('/rest/v1/linguaflash_import_lessons',config.url);
+        if(url.protocol!=='https:') throw Error('published lesson endpoint');
+        url.search=new URLSearchParams({
+          select:'lesson_id,title,cards',
+          status:'eq.published', language:'eq.en', order:'created_at.desc,lesson_id.asc',
+          limit:'100'
+        }).toString();
+        const found=Object.create(null);
+        // Keep the same published-only scope as the flash-card import view.
+        for(let offset=0;offset<5000;offset+=100){
+          url.searchParams.set('offset',String(offset));
+          const r=await fetch(url.toString(),{headers:{apikey:config.anonKey},cache:'no-store',signal:controller.signal});
+          if(!r.ok) throw Error('published lessons');
+          const rows=await r.json();
+          if(!Array.isArray(rows)) throw Error('invalid lesson response');
+          for(const row of rows){
+            const id=trim(row?.lesson_id), title=trim(row?.title);
+            if(!/^[0-9a-z][0-9a-z-]{1,100}$/i.test(id)||!title||!Array.isArray(row.cards)) continue;
+            const L={unit:'',title,imported:true,vocab:[],examples:[],dialogue:[],speaking:[],grammar:[]};
+            const seen=new Set();
+            for(const c of row.cards){
+              if(!c||!['vocab','sentence','dialogue'].includes(c.cardType))continue;
+              const isVocab=c.cardType==='vocab', en=trim(isVocab?c.word:c.chinese), vi=trim(isVocab?c.meaning:c.word);
+              const speaker=trim(c.speaker), section=trim(c.sourceSection);
+              if(!en)continue;
+              const target=isVocab?'vocab':/đóng vai|role.?play|luyện nói|speaking/i.test(section)?'speaking':speaker?'dialogue':'examples';
+              const key=target+'|'+en.normalize('NFC')+'|'+vi.normalize('NFC');
+              if(seen.has(key))continue;seen.add(key);
+              L[target].push(isVocab?[en,trim(c.englishIpa||c.phonetic),vi]:[speaker,en,vi]);
+            }
+            if(seen.size)found['lfimp:'+id]=L;
+          }
+          if(rows.length<100)break;
+        }
+        importedLessons=found;
+      }catch(e){if(e.name!=='AbortError') console.warn('LinguaFlash continuous playlist: published lessons unavailable',e)}
+      finally{clearTimeout(timer)}
+      return importedLessons;
+    })();
+    try{return await importPending}
+    finally{importPending=null}
+  }
+  async function readStaticLessons(){
+    if(staticLessons)return staticLessons;
     try{
       const source=await fetch('./english-51talk-desktop-workspace-v1.js?v=86',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('workspace');return r.text()});
       const m=source.match(/const LESSONS\s*=\s*(\{[\s\S]*?\n\s*\});\s*\n\s*const IPA\s*=/);
       if(!m)throw Error('lesson data');
-      lessons=Function(`"use strict";return (${m[1]})`)();
+      const data=Function(`"use strict";return (${m[1]})`)();
       try{
         const bridge=await fetch('./english-mobile-class158-bridge-v1.js?v=86',{cache:'no-store'}).then(r=>r.ok?r.text():'');
         const w=bridge.match(/const WORK_LESSON\s*=\s*String\.raw`([\s\S]*?)`;\s*\n/);
-        if(w){const extra=Function(`"use strict";return ({${w[1]}})`)();Object.assign(lessons,extra)}
+        if(w){const extra=Function(`"use strict";return ({${w[1]}})`)();Object.assign(data,extra)}
       }catch(_){}
-      return lessons;
-    }catch(e){console.warn('LinguaFlash continuous playlist: cannot load lesson data',e);lessons={};return lessons}
+      staticLessons=data;
+      return staticLessons;
+    }catch(e){console.warn('LinguaFlash continuous playlist: cannot load lesson data',e);return {}}
+  }
+  async function loadLessons(language){
+    if(language==='zh'){
+      const ids=window.lfChineseStudy?.topics?.()?.filter(id=>id!=='ALL')||[];
+      return Object.fromEntries(ids.map(id=>[id,{unit:'中文',title:id}]));
+    }
+    const [published,builtin]=await Promise.all([readPublishedEnglish(),readStaticLessons()]);
+    const names=new Set(Object.values(builtin).map(lessonKey));
+    const out={};
+    // New imports first so the mobile list surfaces the latest lesson immediately.
+    for(const [id,L] of Object.entries(published)){
+      const label=lessonKey(L);
+      if(names.has(label))continue;
+      names.add(label);out[id]=L;
+    }
+    return Object.assign(out,builtin);
   }
 
   function currentLesson(){const s=document.querySelector('#lf51DesktopWorkspace [data-lesson-select]');if(s&&lessons?.[s.value])return s.value;const f=document.getElementById('lfEnglishLessonSelect');if(f&&lessons?.[f.value])return f.value;return Object.keys(lessons||{})[0]||''}
-  function addPairs(out,id,L,section,arr,enIndex,viIndex){(arr||[]).forEach(row=>{const en=String(row?.[enIndex]||'').trim(),vi=String(row?.[viIndex]||'').trim();if(en)out.push({lessonId:id,lesson:L.unit+' · '+L.title,section,text:en,lang:isChinese()?'zh-CN':'en-US'});if(cfg.includeVietnamese&&vi)out.push({lessonId:id,lesson:L.unit+' · '+L.title,section:section+' · Việt',text:vi,lang:'vi-VN'})})}
-  function buildQueue(){const out=[];Object.keys(lessons||{}).filter(id=>cfg.lessons.includes(id)).forEach(id=>{const L=isChinese()?window.lfChineseStudy.lesson(id,'vi'):lessons[id];if(cfg.sections.vocab)addPairs(out,id,L,'Từ vựng',L.vocab,0,2);if(cfg.sections.examples)addPairs(out,id,L,'Câu mẫu',L.examples,1,2);if(cfg.sections.dialogue)addPairs(out,id,L,'Hội thoại',L.dialogue,1,2);if(cfg.sections.speaking)(L.speaking||[]).forEach(x=>x?.[1]&&out.push({lessonId:id,lesson:L.unit+' · '+L.title,section:'Luyện nói',text:String(x[1]),lang:isChinese()?'zh-CN':'en-US'}));if(cfg.sections.grammar)(L.grammar||[]).forEach(x=>{if(isChinese() && /[\u3400-\u9fff]/.test(x?.[0]||''))out.push({lessonId:id,lesson:L.title,section:'Ngữ pháp',text:x[0],lang:'zh-CN'});const text=isChinese()?x?.[1]:[x?.[0],x?.[1]].filter(Boolean).join('. ');if(text)out.push({lessonId:id,lesson:L.unit+' · '+L.title,section:'Ngữ pháp',text,lang:'vi-VN'})})});return out}
+  function addPairs(out,id,L,section,arr,enIndex,viIndex){(arr||[]).forEach(row=>{const en=String(row?.[enIndex]||'').trim(),vi=String(row?.[viIndex]||'').trim();if(en)out.push({lessonId:id,lesson:lessonLabel(L),section,text:en,lang:isChinese()?'zh-CN':'en-US'});if(cfg.includeVietnamese&&vi)out.push({lessonId:id,lesson:lessonLabel(L),section:section+' · Việt',text:vi,lang:'vi-VN'})})}
+  function buildQueue(){const out=[];Object.keys(lessons||{}).filter(id=>cfg.lessons.includes(id)).forEach(id=>{const L=isChinese()?window.lfChineseStudy.lesson(id,'vi'):lessons[id];if(cfg.sections.vocab)addPairs(out,id,L,'Từ vựng',L.vocab,0,2);if(cfg.sections.examples)addPairs(out,id,L,'Câu mẫu',L.examples,1,2);if(cfg.sections.dialogue)addPairs(out,id,L,'Hội thoại',L.dialogue,1,2);if(cfg.sections.speaking&&L.imported)addPairs(out,id,L,'Luyện nói',L.speaking,1,2);else if(cfg.sections.speaking)(L.speaking||[]).forEach(x=>x?.[1]&&out.push({lessonId:id,lesson:lessonLabel(L),section:'Luyện nói',text:String(x[1]),lang:isChinese()?'zh-CN':'en-US'}));if(cfg.sections.grammar)(L.grammar||[]).forEach(x=>{if(isChinese() && /[\u3400-\u9fff]/.test(x?.[0]||''))out.push({lessonId:id,lesson:L.title,section:'Ngữ pháp',text:x[0],lang:'zh-CN'});const text=isChinese()?x?.[1]:[x?.[0],x?.[1]].filter(Boolean).join('. ');if(text)out.push({lessonId:id,lesson:lessonLabel(L),section:'Ngữ pháp',text,lang:'vi-VN'})})});return out}
 
   function ensureHQ(){return new Promise(resolve=>{if(window.LFEnglishHQAudio){Promise.resolve(window.LFEnglishHQAudio.ready).finally(resolve);return}let s=document.querySelector('script[data-lf-hq-playlist]');if(!s){s=document.createElement('script');s.src='./english-hq-audio-v1.js?v=86';s.dataset.lfHqPlaylist='1';document.head.appendChild(s)}s.addEventListener('load',()=>Promise.resolve(window.LFEnglishHQAudio?.ready).finally(resolve),{once:true});s.addEventListener('error',resolve,{once:true});setTimeout(resolve,2500)})}
   let wakeLock=null, requestingLock=false, trackVersion=0;
@@ -136,7 +199,8 @@
 #lf51PlaylistMini{display:none;position:fixed;left:8px;right:8px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:99930;background:#0f2544;color:#fff;border-radius:16px;padding:10px 11px;box-shadow:0 10px 30px rgba(15,23,42,.35)}body.lf51-playlist-playing #lf51PlaylistMini{display:block}.lfpl-mini-top{display:flex;justify-content:space-between;gap:8px}.lfpl-now{min-width:0;flex:1}.lfpl-now b,.lfpl-now span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lfpl-now b{font-size:12px;color:#bfdbfe}.lfpl-now span{font-size:13px;font-weight:850;margin-top:2px}.lfpl-progress{font-size:11px;color:#cbd5e1;white-space:nowrap}.lfpl-mini-controls{display:grid;grid-template-columns:44px 1fr 44px 44px;gap:7px;margin-top:8px}.lfpl-mini-controls button{min-height:42px;border:0;border-radius:10px;background:#1e3a5f;color:#fff;font-size:17px;font-weight:900;touch-action:manipulation}.lfpl-mini-controls .main{background:#2563eb;font-size:13px}.lfpl-mini-controls .stop{background:#7f1d1d}@media(orientation:landscape) and (pointer:coarse){#lf51PlaylistMini{left:calc(50% - 360px);right:calc(50% - 360px)}.lfpl-checks{grid-template-columns:1fr 1fr}}`;document.head.appendChild(s)}
   function ui(){style();if(!document.getElementById('lf51PlaylistLauncher')){const b=document.createElement('button');b.id='lf51PlaylistLauncher';b.textContent='🎧 Nghe liên tục';document.body.appendChild(b)}if(!document.getElementById('lf51PlaylistMini')){const m=document.createElement('section');m.id='lf51PlaylistMini';m.innerHTML='<div class="lfpl-mini-top"><div class="lfpl-now"><b id="lf51PlMiniTitle">LinguaFlash</b><span id="lf51PlMiniText">Chưa phát</span></div><div id="lf51PlMiniProgress" class="lfpl-progress"></div></div><div class="lfpl-mini-controls"><button data-pl-prev>⏮</button><button class="main" data-pl-pause>⏸ Tạm dừng</button><button data-pl-next>⏭</button><button class="stop" data-pl-stop>■</button></div>';document.body.appendChild(m)}if(!document.getElementById('lf51PlaylistOverlay')){const o=document.createElement('div');o.id='lf51PlaylistOverlay';document.body.appendChild(o)}}
 
-  async function open(){ui();cfg=loadCfg();await loadLessons();const ids=Object.keys(lessons||{});if(!cfg.lessons.length||!cfg.lessons.some(x=>lessons[x]))cfg.lessons=[currentLesson()||ids[0]].filter(Boolean);const o=document.getElementById('lf51PlaylistOverlay');o.innerHTML=`<div class="lfpl-sheet" id="lf51PlaylistSheet"><div class="lfpl-head"><div><h2>🎧 Nghe liên tục</h2><p>Chọn 1 bài để lặp hoặc nhiều bài để nghe theo thứ tự.</p></div><button class="lfpl-close" data-pl-close>×</button></div><div class="lfpl-block"><div class="lfpl-title">Bài học · theo thứ tự danh sách</div><div class="lfpl-checks">${ids.map(id=>{const L=lessons[id];return`<label class="lfpl-check"><input type="checkbox" data-pl-lesson value="${esc(id)}" ${cfg.lessons.includes(id)?'checked':''}><span>${esc(L.unit)} · ${esc(L.title)}</span></label>`}).join('')}</div><button class="lfpl-start" style="background:#e0ecff;color:#1e40af;min-height:42px" data-pl-current>Chỉ chọn bài đang học</button></div><div class="lfpl-block"><div class="lfpl-title">Nội dung</div><div class="lfpl-content">${[['vocab','Từ vựng'],['examples','Câu mẫu'],['dialogue','Hội thoại'],['speaking','Luyện nói'],['grammar','Ngữ pháp (VI)']].map(([k,t])=>`<label class="lfpl-check"><input type="checkbox" data-pl-section="${k}" ${cfg.sections[k]?'checked':''}><span>${t}</span></label>`).join('')}</div><label class="lfpl-check" style="margin-top:7px"><input type="checkbox" id="lf51PlVi" ${cfg.includeVietnamese?'checked':''}><span>Đọc nghĩa tiếng Việt sau từ/câu</span></label><div class="lfpl-small">Khi đang nghe, ứng dụng sẽ giữ màn hình sáng nếu thiết bị cho phép. Nếu bạn tự khóa màn hình, bản thu Audio HQ có thể tiếp tục phát. Mục tiếng Việt hoặc câu chưa có HQ dùng TTS của điện thoại và có thể bị một số trình duyệt dừng khi chạy nền.</div></div><div class="lfpl-block"><div class="lfpl-title">Cách phát</div><div class="lfpl-controls"><div class="lfpl-field"><label>Tốc độ</label><select id="lf51PlSpeed">${[[.75,'0.75× chậm'],[.85,'0.85×'],[1,'1.0×'],[1.25,'1.25×']].map(([v,t])=>`<option value="${v}" ${+cfg.speed===v?'selected':''}>${t}</option>`).join('')}</select></div><div class="lfpl-field"><label>Lặp mỗi mục</label><select id="lf51PlRepeat">${[1,2,3].map(v=>`<option value="${v}" ${+cfg.repeatEach===v?'selected':''}>${v} lần</option>`).join('')}</select></div></div><label class="lfpl-check" style="margin-top:8px"><input type="checkbox" id="lf51PlLoop" ${cfg.loop?'checked':''}><span>🔁 Lặp lại toàn bộ danh sách liên tục</span></label><div id="lf51PlCoverage" class="lfpl-small">Đang kiểm tra Audio HQ…</div></div><button class="lfpl-start" data-pl-start>▶ Bắt đầu nghe</button><div id="lf51PlStatus" class="lfpl-status"></div></div>`;o.classList.add('open');coverage()}
+  let openVersion=0;
+  async function open(){const request=++openVersion,language=isChinese()?'zh':'en';ui();const data=await loadLessons(language);if(request!==openVersion||language!==(isChinese()?'zh':'en'))return;lessons=data;cfg=loadCfg();const ids=Object.keys(lessons||{});if(!cfg.lessons.length||!cfg.lessons.some(x=>lessons[x]))cfg.lessons=[currentLesson()||ids[0]].filter(Boolean);const o=document.getElementById('lf51PlaylistOverlay');o.innerHTML=`<div class="lfpl-sheet" id="lf51PlaylistSheet"><div class="lfpl-head"><div><h2>🎧 Nghe liên tục</h2><p>Chọn 1 bài để lặp hoặc nhiều bài để nghe theo thứ tự.</p></div><button class="lfpl-close" data-pl-close>×</button></div><div class="lfpl-block"><div class="lfpl-title">Bài học · theo thứ tự danh sách</div><div class="lfpl-checks">${ids.map(id=>{const L=lessons[id];return`<label class="lfpl-check"><input type="checkbox" data-pl-lesson value="${esc(id)}" ${cfg.lessons.includes(id)?'checked':''}><span>${esc(lessonLabel(L))}</span></label>`}).join('')}</div><button class="lfpl-start" style="background:#e0ecff;color:#1e40af;min-height:42px" data-pl-current>Chỉ chọn bài đang học</button></div><div class="lfpl-block"><div class="lfpl-title">Nội dung</div><div class="lfpl-content">${[['vocab','Từ vựng'],['examples','Câu mẫu'],['dialogue','Hội thoại'],['speaking','Luyện nói'],['grammar','Ngữ pháp (VI)']].map(([k,t])=>`<label class="lfpl-check"><input type="checkbox" data-pl-section="${k}" ${cfg.sections[k]?'checked':''}><span>${t}</span></label>`).join('')}</div><label class="lfpl-check" style="margin-top:7px"><input type="checkbox" id="lf51PlVi" ${cfg.includeVietnamese?'checked':''}><span>Đọc nghĩa tiếng Việt sau từ/câu</span></label><div class="lfpl-small">Khi đang nghe, ứng dụng sẽ giữ màn hình sáng nếu thiết bị cho phép. Nếu bạn tự khóa màn hình, bản thu Audio HQ có thể tiếp tục phát. Mục tiếng Việt hoặc câu chưa có HQ dùng TTS của điện thoại và có thể bị một số trình duyệt dừng khi chạy nền.</div></div><div class="lfpl-block"><div class="lfpl-title">Cách phát</div><div class="lfpl-controls"><div class="lfpl-field"><label>Tốc độ</label><select id="lf51PlSpeed">${[[.75,'0.75× chậm'],[.85,'0.85×'],[1,'1.0×'],[1.25,'1.25×']].map(([v,t])=>`<option value="${v}" ${+cfg.speed===v?'selected':''}>${t}</option>`).join('')}</select></div><div class="lfpl-field"><label>Lặp mỗi mục</label><select id="lf51PlRepeat">${[1,2,3].map(v=>`<option value="${v}" ${+cfg.repeatEach===v?'selected':''}>${v} lần</option>`).join('')}</select></div></div><label class="lfpl-check" style="margin-top:8px"><input type="checkbox" id="lf51PlLoop" ${cfg.loop?'checked':''}><span>🔁 Lặp lại toàn bộ danh sách liên tục</span></label><div id="lf51PlCoverage" class="lfpl-small">Đang kiểm tra Audio HQ…</div></div><button class="lfpl-start" data-pl-start>▶ Bắt đầu nghe</button><div id="lf51PlStatus" class="lfpl-status"></div></div>`;o.classList.add('open');coverage()}
   function close(){document.getElementById('lf51PlaylistOverlay')?.classList.remove('open')}
   function updateMini(){document.body.classList.toggle('lf51-playlist-playing',playing);const t=queue[index],a=document.getElementById('lf51PlMiniTitle'),b=document.getElementById('lf51PlMiniText'),c=document.getElementById('lf51PlMiniProgress'),d=document.querySelector('[data-pl-pause]');if(a)a.textContent=t?`${t.lesson} · ${t.section}`:'LinguaFlash';if(b)b.textContent=t?.text||'Đã dừng';if(c)c.textContent=t?`${index+1}/${queue.length}${cfg.repeatEach>1?` · ${repetition+1}/${cfg.repeatEach}`:''}`:'';if(d)d.textContent=paused?'▶ Tiếp tục':'⏸ Tạm dừng'}
   function bind(){document.addEventListener('click',e=>{if(e.target.closest?.('#lf51PlaylistLauncher')){open();return}if(e.target.closest?.('[data-pl-close]')){close();return}if(e.target.id==='lf51PlaylistOverlay'){close();return}if(e.target.closest?.('[data-pl-start]')){start();return}if(e.target.closest?.('[data-pl-current]')){const id=currentLesson();document.querySelectorAll('[data-pl-lesson]').forEach(x=>x.checked=x.value===id);coverage();return}if(e.target.closest?.('[data-pl-prev]')){prev();return}if(e.target.closest?.('[data-pl-pause]')){pauseToggle();return}if(e.target.closest?.('[data-pl-next]')){next();return}if(e.target.closest?.('[data-pl-stop]')){finish();return}});document.addEventListener('change',e=>{if(e.target.closest?.('#lf51PlaylistSheet'))coverage()})}
@@ -144,3 +208,4 @@
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
   window.LF51ContinuousPlaylist={open,start,stop:finish,next,previous:prev,pause:pauseToggle};
 })();
+
