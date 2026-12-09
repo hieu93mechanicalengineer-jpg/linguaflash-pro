@@ -74,7 +74,8 @@
   }
 
   function applySmartOrder() {
-    if (document.getElementById('studyCategoryFilter')?.value === WEAK_CATEGORY) {
+    if (document.getElementById('studyCategoryFilter')?.value === WEAK_CATEGORY ||
+        (!document.getElementById('studyDueOnly')?.checked && isSelectedImportedEnglishLesson())) {
       hideBanner();
       return false;
     }

@@ -284,13 +284,8 @@
 
       const pool = allCards.filter(c => {
         if (!String(getCardTextInLanguage(c, lang) || '').trim()) return false;
-        const parsed = parseCategoryAndTopic(c.topic);
         if (cat !== 'ALL' && getCardCategory(c) !== cat) return false;
-        if (sub !== 'ALL') {
-          const selectedSub = parseCategoryAndTopic(sub).sub;
-          if (parsed.sub !== selectedSub) return false;
-        }
-        return true;
+        return studyTopicMatches(c, sub, lang);
       });
 
       const newCards = pool.filter(c => Math.max(0, cleanNum(c.repetitions,0)) === 0 && !(cleanNum(c.nextReview,0) > now));
@@ -324,7 +319,10 @@
 
     if (legacyApplyStudyFilters && !legacyApplyStudyFilters.__lfFsrsWrapped) {
       const wrappedApply = function() {
-        if (!isFsrsEnabled()) return legacyApplyStudyFilters.apply(this, arguments);
+        if (!isFsrsEnabled() ||
+            (!document.getElementById('studyDueOnly')?.checked && isSelectedImportedEnglishLesson())) {
+          return legacyApplyStudyFilters.apply(this, arguments);
+        }
         return fsrsApplyStudyFilters();
       };
       wrappedApply.__lfFsrsWrapped = true;

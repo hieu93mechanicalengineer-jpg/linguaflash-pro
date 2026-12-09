@@ -1,4 +1,4 @@
-const CACHE_NAME = 'linguaflash-v151-english-lesson-cards';
+const CACHE_NAME = 'linguaflash-v152-english-lesson-cards';
 
 // Common startup shell. app.js is now the source of truth for English mobile UI
 // and HQ audio; the service worker only adds generic study helpers and caches them.
@@ -32,28 +32,28 @@ const CORE_ASSETS = [
   './giahan-usage-examples-v2.js',
   './giahan-usage-hotfix-v1.js',
   './data/youtube-podcast.js',
-  './app.js?v=147',
+  './app.js?v=152',
   './data/business-elementary1-unit1.js?v=20261114',
   './data/english-classic-l4-u8-l2.js?v=134',
   './data/51talk-classic-level4-unit8-lesson2-weather.pdf',
   './data/english-level2-u5-u6-l2.js?v=20261114',
-  './app-core.js?v=144',
+  './app-core.js?v=151',
   './chinese-study-workspace.js?v=144',
   './english-unit2-data-v1.js',
   './english-class158-health-data-v1.js',
-  './english-mobile-lessons-v1.js?v=143',
+  './english-mobile-lessons-v1.js?v=151',
   './english-mobile-51talk-entry-v1.js',
   './english-mobile-practice-v1.js',
   './english-mobile-practice-layout-fix-v1.js',
   './english-mobile-unit2-bridge-v1.js',
   './english-mobile-class158-health-bridge-v1.js',
   './english-mobile-class158-bridge-v1.js',
-  './english-mobile-workspace-parity-v1.js?v=143',
+  './english-mobile-workspace-parity-v1.js?v=151',
   './english-mobile-direction-v1.js',
   './english-mobile-playlist-v1.js',
   './english-mobile-language-visibility-v1.js',
-  './english-desktop-unit2-bridge-v1.js?v=143',
-  './english-51talk-desktop-workspace-v1.js?v=143',
+  './english-desktop-unit2-bridge-v1.js?v=151',
+  './english-51talk-desktop-workspace-v1.js?v=151',
   './english-51talk-class158-work-v1.js?v=143',
   './english-51talk-review-trainer-v1.js?v=143',
   './lazy-large-packs.js',
@@ -110,7 +110,7 @@ async function transformIndexResponse(response) {
     /<script src="\.\/app\.js(?:\?v=\d+)?"><\/script>/,
     `<script src="./data/giahan-translation-practice-v2.js?v=90"></script>
 <script src="./data/giahan-translation-practice-tc2-fix-v1.js?v=90"></script>
-<script src="./app.js?v=147"></script>
+<script src="./app.js?v=152"></script>
 <script>
 (function(){
   var ua = String(navigator.userAgent || '');
@@ -125,7 +125,7 @@ async function transformIndexResponse(response) {
     './lazy-large-packs.js?v=90',
     './study-answer-mode.js?v=90',
     './study-answer-alternatives-v1.js?v=90',
-    './study-show-all-vocab-v1.js?v=115',
+    './study-show-all-vocab-v1.js?v=152',
     './answer-quality-v1.js?v=90',
     './quiz-multi-lesson-v1.js?v=90',
     './auto-pronunciation-v1.js?v=90',
@@ -133,7 +133,7 @@ async function transformIndexResponse(response) {
     './study-filter-prefs.js?v=91'
   ];
   var desktopScripts = [
-    './english-51talk-desktop-workspace-v1.js?v=143',
+    './english-51talk-desktop-workspace-v1.js?v=151',
     './english-51talk-class158-work-v1.js?v=143',
     './english-51talk-review-trainer-v1.js?v=143',
     './lazy-large-packs.js?v=90',
@@ -141,7 +141,7 @@ async function transformIndexResponse(response) {
     './study-input-mobile-hotfix-v1.js?v=90',
     './study-navigation-safe-v3.js?v=90',
     './study-answer-alternatives-v1.js?v=90',
-    './study-show-all-vocab-v1.js?v=115',
+    './study-show-all-vocab-v1.js?v=152',
     './study-flip-penalty-v1.js?v=90',
     './study-card-touch-fix-v1.js?v=90',
     './answer-quality-v1.js?v=90',
@@ -154,7 +154,7 @@ async function transformIndexResponse(response) {
     './podcast-auto-pronunciation-v1.js?v=90',
     './study-filter-prefs.js?v=91',
     './weak-words-v1.js?v=90',
-    './smart-study-queue-v1.js?v=115',
+    './smart-study-queue-v1.js?v=152',
     './dialogue-active-recall-v1.js?v=90',
     './learning-loop-v1.js?v=90',
     './learning-loop-tasks-v1.js?v=90',

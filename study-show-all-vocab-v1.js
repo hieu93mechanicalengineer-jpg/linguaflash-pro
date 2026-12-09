@@ -30,6 +30,7 @@
       }
 
       if (topic && topic !== 'ALL') {
+        if (typeof studyTopicMatches === 'function') return studyTopicMatches(card, topic, lang);
         if (typeof parseCategoryAndTopic === 'function') {
           const selectedSub = parseCategoryAndTopic(topic)?.sub;
           const cardSub = parseCategoryAndTopic(card?.topic || '')?.sub;
