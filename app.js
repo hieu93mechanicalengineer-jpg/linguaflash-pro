@@ -65,7 +65,7 @@
     document.write('<script src="./english-mobile-class158-bridge-v1.js?v=105"><\/script>');
     document.write('<script src="./english-mobile-workspace-parity-v1.js?v=151"><\/script>');
     document.write('<script src="./english-mobile-direction-v1.js?v=119"><\/script>');
-    document.write('<script src="./english-mobile-playlist-v1.js?v=118"><\/script>');
+    document.write('<script src="./english-mobile-playlist-v1.js?v=119"><\/script>');
     document.write('<script src="./english-mobile-language-visibility-v1.js?v=117"><\/script>');
   } else {
     document.write('<script src="./english-desktop-unit2-bridge-v1.js?v=151"><\/script>');
