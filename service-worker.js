@@ -1,8 +1,10 @@
-const CACHE_NAME = 'linguaflash-v154-playlist-meaning';
+const CACHE_NAME = 'linguaflash-v155-moc-ngu-ui';
 
 // Common startup shell. app.js is now the source of truth for English mobile UI
 // and HQ audio; the service worker only adds generic study helpers and caches them.
 const CORE_ASSETS = [
+  './moc-ngu-ui.css?v=155',
+  './moc-ngu-ui.js?v=155',
   './manifest.webmanifest',
   './theme.css?v=1',
   './supabase-config.js',
